@@ -303,13 +303,17 @@ export class Panchang {
         // Correct Rahu Kaal timing based on weekday
         // Each period is 1/8th of the day from sunrise
         switch (dayOfWeek) {
-            case 0: rahuKaalPeriod = 4; break; // Sunday - 5th period (4th index)
-            case 1: rahuKaalPeriod = 1; break; // Monday - 2nd period (1st index)
-            case 2: rahuKaalPeriod = 6; break; // Tuesday - 7th period (6th index)
-            case 3: rahuKaalPeriod = 3; break; // Wednesday - 4th period (3rd index)
-            case 4: rahuKaalPeriod = 2; break; // Thursday - 3rd period (2nd index)
-            case 5: rahuKaalPeriod = 5; break; // Friday - 6th period (5th index)
-            case 6: rahuKaalPeriod = 0; break; // Saturday - 1st period (0th index)
+            // The classical order, and the one lib/rahuKalam.js has always used:
+            // Sun 8th part, Mon 2nd, Tue 7th, Wed 5th, Thu 6th, Fri 4th, Sat 3rd.
+            // Five of the seven were wrong here — Saturday gave the 1st part
+            // (sunrise!) where the 3rd is meant.
+            case 0: rahuKaalPeriod = 7; break; // Sunday - 8th part
+            case 1: rahuKaalPeriod = 1; break; // Monday - 2nd part
+            case 2: rahuKaalPeriod = 6; break; // Tuesday - 7th part
+            case 3: rahuKaalPeriod = 4; break; // Wednesday - 5th part
+            case 4: rahuKaalPeriod = 5; break; // Thursday - 6th part
+            case 5: rahuKaalPeriod = 3; break; // Friday - 4th part
+            case 6: rahuKaalPeriod = 2; break; // Saturday - 3rd part
             default: rahuKaalPeriod = 0;
         }
 
@@ -519,8 +523,12 @@ export class Panchang {
 
     private calculateRitu(sunLongitude: number): { drik: string; vedic: string } {
         // This is a simplified calculation. A more accurate calculation would require more complex logic.
-        const rituNames = ['Vasant', 'Grishma', 'Varsha', 'Shishir', 'Hemant', 'Sharad'];
-        const rituIndex = Math.floor(sunLongitude / 60);
+        // Sixty degrees each, from Mesha: Vasanta, Grishma, Varsha, Sharad,
+        // Hemanta, Shishira. The last three were listed backwards, so late
+        // winter came out as Sharad — autumn — and every reading after the
+        // equinox named the wrong season.
+        const rituNames = ['Vasant', 'Grishma', 'Varsha', 'Sharad', 'Hemant', 'Shishir'];
+        const rituIndex = Math.min(5, Math.max(0, Math.floor(sunLongitude / 60)));
         return { drik: rituNames[rituIndex], vedic: rituNames[rituIndex] };
     }
 
@@ -585,16 +593,22 @@ export class Panchang {
         const dayLength = sunset.getTime() - sunrise.getTime();
         const oneEighth = dayLength / 8;
 
-        const rahuKaalPeriod = [4, 1, 6, 3, 2, 5, 0];
-        const rahuStart = new Date(sunrise.getTime() + rahuKaalPeriod[date.getDay()] * oneEighth);
+        // Which eighth of the day each kaal takes, indexed by getDay() — Sunday
+        // first. Rahu: 8th, 2nd, 7th, 5th, 6th, 4th, 3rd part. Gulika: 7th, 6th,
+        // 5th, 4th, 3rd, 2nd, 1st. Yamaganda: 5th, 4th, 3rd, 2nd, 1st, 7th, 6th.
+        // Rahu's table had five of its seven days wrong (Saturday began at
+        // sunrise, where the third part is meant), and Yamaganda's last two
+        // were swapped; lib/rahuKalam.js has always had Rahu right.
+        const rahuKaalPeriod = [7, 1, 6, 4, 5, 3, 2];
+        const rahuStart = new Date(sunrise.getTime() + rahuKaalPeriod[date.getDay()]! * oneEighth);
         const rahuEnd = new Date(rahuStart.getTime() + oneEighth);
 
         const gulikaiKaalPeriod = [6, 5, 4, 3, 2, 1, 0];
-        const gulikaiStart = new Date(sunrise.getTime() + gulikaiKaalPeriod[date.getDay()] * oneEighth);
+        const gulikaiStart = new Date(sunrise.getTime() + gulikaiKaalPeriod[date.getDay()]! * oneEighth);
         const gulikaiEnd = new Date(gulikaiStart.getTime() + oneEighth);
 
-        const yamagandaKaalPeriod = [5, 4, 3, 2, 1, 0, 6];
-        const yamagandaStart = new Date(sunrise.getTime() + yamagandaKaalPeriod[date.getDay()] * oneEighth);
+        const yamagandaKaalPeriod = [4, 3, 2, 1, 0, 6, 5];
+        const yamagandaStart = new Date(sunrise.getTime() + yamagandaKaalPeriod[date.getDay()]! * oneEighth);
         const yamagandaEnd = new Date(yamagandaStart.getTime() + oneEighth);
 
         return { rahu: { start: rahuStart, end: rahuEnd }, gulikai: { start: gulikaiStart, end: gulikaiEnd }, yamaganda: { start: yamagandaStart, end: yamagandaEnd } };

@@ -955,6 +955,18 @@ Jest always maps `swisseph` to `__mocks__/swisseph.js` (see `jest.config.js`), s
 
 ## Changelog
 
+### 2.3.3
+
+Three corrections, all of them user-visible:
+
+- **Temporal friendships (`calculateTemporalFriendships`, and `calculateFriendships`/`calculateCompoundFriendships` through it)** counted the bare offset between houses instead of counting inclusively. The 2nd and the 10th — two of the six Tatkalika friendships — came out as enemies, and two planets in the same house came out as friends. Now: the 2nd, 3rd, 4th, 10th, 11th and 12th from a planet are its temporal friends; the 1st (its own house), 5th, 6th, 7th, 8th and 9th are its enemies, as BPHS has it.
+- **v1 `calculatePanchang`'s kalams.** Rahu Kaal fell on the wrong eighth of the day for five weekdays out of seven — Saturday began at sunrise, where the third part is meant — and Yamaganda's last two days were swapped. Both now follow the classical table, which `lib/rahuKalam.js` (and so the React Native entry) already did. `rahu-kaal-weekdays.check.js` pins all seven days for all three kalams.
+- **v1 `formatters`** applied the location's offset a second time to instants `calculatePanchang` had already moved into that zone: a 06:24 sunrise printed as 11:54 in IST. And `calculateRitu` listed the last three seasons backwards, so late winter was reported as Sharad.
+
+Not affected: `calculateFullPanchang` (v2), the birth chart, dashas, divisional charts, and the React Native entry's kalams.
+
+
+
 ### 2.3.2 — 2026-09-20
 - `dist/` now ships `birthchart/core/lords.js` — 2.3.1's `index.rn.js` required it but the compiled file was missing, so the React Native entry failed to load.
 - `prepublishOnly` runs `npm run build && npm run check:dist && npm test`, so a publish can no longer ship a stale or incomplete `dist/`.

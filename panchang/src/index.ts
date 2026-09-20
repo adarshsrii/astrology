@@ -248,22 +248,30 @@ export class PanchangCalculator {
 
         // Create timezone-aware formatters
         const timezone = input.location.timezone;
+        /**
+         * `calculatePanchang` has already moved every instant into the
+         * location's zone — the Date objects carry local wall-clock in their
+         * UTC fields. Formatting them *in* that zone again added the offset
+         * twice (a 06:24 sunrise printed as 11:54 in IST), so the formatters
+         * read them as UTC, which is where their wall-clock now lives.
+         */
+        const wallClock = 'UTC';
         const formatters = {
             formatInLocalTimezone: (date: Date | null, pattern?: string) =>
-                formatDateInTimezone(date, timezone, pattern),
+                formatDateInTimezone(date, wallClock, pattern),
             formatTimeRangeInLocalTimezone: (start: Date | null, end: Date | null, pattern?: string) => 
-                formatTimeRangeInTimezone(start, end, timezone, pattern),
+                formatTimeRangeInTimezone(start, end, wallClock, pattern),
             getDateInfo: (date: Date | null) => 
-                getFormattedDateInfo(date, timezone),
+                getFormattedDateInfo(date, wallClock),
             getSunriseFormatted: (pattern?: string) => 
-                formatTimeInTimezone(Panchang_data.sunrise, timezone, pattern || 'HH:mm:ss'),
+                formatTimeInTimezone(Panchang_data.sunrise, wallClock, pattern || 'HH:mm:ss'),
             getSunsetFormatted: (pattern?: string) => 
-                formatTimeInTimezone(Panchang_data.sunset, timezone, pattern || 'HH:mm:ss'),
+                formatTimeInTimezone(Panchang_data.sunset, wallClock, pattern || 'HH:mm:ss'),
             getRahuKaalFormatted: (pattern?: string) => 
                 formatTimeRangeInTimezone(
                     Panchang_data.kalam?.rahu?.start || null,
                     Panchang_data.kalam?.rahu?.end || null,
-                    timezone, 
+                    wallClock, 
                     pattern || 'HH:mm:ss'
                 )
         };

@@ -106,13 +106,13 @@ describe('Planetary Friendships', () => {
   });
 
   test('temporal friendships based on house positions', () => {
-    // Planet in house 1, other in house 3 -> distance 2 -> temporal friend
-    // Planet in house 1, other in house 6 -> distance 5 -> temporal enemy
+    // Counted inclusively from the planet: its own house is the 1st, the next the 2nd.
+    // Friends are the 2nd, 3rd, 4th, 10th, 11th and 12th; the rest are enemies.
     const planets: FriendshipInput[] = [
       { name: 'Sun', houseNumber: 1 },
-      { name: 'Moon', houseNumber: 3 },    // dist 2 from Sun -> friend
-      { name: 'Mars', houseNumber: 6 },    // dist 5 from Sun -> enemy
-      { name: 'Jupiter', houseNumber: 12 }, // dist 11 from Sun -> friend
+      { name: 'Moon', houseNumber: 3 },     // 3rd from Sun -> friend
+      { name: 'Mars', houseNumber: 6 },     // 6th from Sun -> enemy
+      { name: 'Jupiter', houseNumber: 12 }, // 12th from Sun -> friend
     ];
 
     const temporal = calculateTemporalFriendships(planets);
@@ -122,43 +122,34 @@ describe('Planetary Friendships', () => {
     expect(temporal.Sun.enemies).toContain('Mars');
   });
 
-  test('temporal friendships — houses 2,3,4,10,11,12 are friends', () => {
-    // Sun in house 5, test all 12 offsets
-    const planets: FriendshipInput[] = [
-      { name: 'Sun', houseNumber: 5 },
-      { name: 'P2', houseNumber: 6 },   // dist 1 -> enemy (house 1 from)
-      // wait, dist from 5->6 = 1, which is in enemy set {1,5,6,7,8,9}
-    ];
-
-    // Let's test with explicit positions
+  test('temporal friendships — the 2nd, 3rd, 4th, 10th, 11th and 12th are friends, the rest enemies', () => {
+    const sun = { name: 'Sun', houseNumber: 1 };
+    // one planet per house, named for which house it is FROM the Sun
     const allPlanets: FriendshipInput[] = [
-      { name: 'Sun', houseNumber: 1 },
-      { name: 'H2', houseNumber: 2 },   // dist 1 -> enemy
-      { name: 'H3', houseNumber: 3 },   // dist 2 -> friend
-      { name: 'H4', houseNumber: 4 },   // dist 3 -> friend
-      { name: 'H5', houseNumber: 5 },   // dist 4 -> friend
-      { name: 'H6', houseNumber: 11 },  // dist 10 -> friend
-      { name: 'H7', houseNumber: 12 },  // dist 11 -> friend
-      { name: 'H8', houseNumber: 7 },   // dist 6 -> enemy
+      sun,
+      { name: 'From1', houseNumber: 1 },  // same house as the Sun
+      { name: 'From2', houseNumber: 2 },
+      { name: 'From3', houseNumber: 3 },
+      { name: 'From4', houseNumber: 4 },
+      { name: 'From5', houseNumber: 5 },
+      { name: 'From6', houseNumber: 6 },
+      { name: 'From7', houseNumber: 7 },
+      { name: 'From8', houseNumber: 8 },
+      { name: 'From9', houseNumber: 9 },
+      { name: 'From10', houseNumber: 10 },
+      { name: 'From11', houseNumber: 11 },
+      { name: 'From12', houseNumber: 12 },
     ];
 
     const temporal = calculateTemporalFriendships(allPlanets);
 
-    // From Sun in house 1:
-    // H2 (house 2, dist 1) -> enemy
-    expect(temporal.Sun.enemies).toContain('H2');
-    // H3 (house 3, dist 2) -> friend
-    expect(temporal.Sun.friends).toContain('H3');
-    // H4 (house 4, dist 3) -> friend
-    expect(temporal.Sun.friends).toContain('H4');
-    // H5 (house 5, dist 4) -> friend
-    expect(temporal.Sun.friends).toContain('H5');
-    // H6 (house 11, dist 10) -> friend
-    expect(temporal.Sun.friends).toContain('H6');
-    // H7 (house 12, dist 11) -> friend
-    expect(temporal.Sun.friends).toContain('H7');
-    // H8 (house 7, dist 6) -> enemy
-    expect(temporal.Sun.enemies).toContain('H8');
+    for (const house of [2, 3, 4, 10, 11, 12]) {
+      expect(temporal.Sun.friends).toContain(`From${house}`);
+    }
+    // the 1st from a planet is its own house: a conjunction is a temporal enemy, not a friend
+    for (const house of [1, 5, 6, 7, 8, 9]) {
+      expect(temporal.Sun.enemies).toContain(`From${house}`);
+    }
   });
 
   test('compound friendships combine correctly', () => {

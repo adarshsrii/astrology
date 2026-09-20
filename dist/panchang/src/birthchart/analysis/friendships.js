@@ -60,10 +60,23 @@ exports.NATURAL_FRIENDSHIPS = {
  * Planets in houses 2, 3, 4, 10, 11, 12 from a given planet are temporal friends.
  * Planets in houses 1, 5, 6, 7, 8, 9 from a given planet are temporal enemies.
  */
+/**
+ * Which house `toHouse` is, counted from `fromHouse` inclusively — the way a
+ * Jyotishi counts: a planet in the same house is in the 1st from it, the next
+ * house is the 2nd, and so on to the 12th.
+ *
+ * It used to return the bare offset (same house 12, next house 1), which put
+ * the 2nd and the 10th — two of the six temporal friendships — among the
+ * enemies, and made every conjunction a friendship.
+ */
 function houseDistance(fromHouse, toHouse) {
-    // Returns 1-12: house 1 means same house
-    return ((toHouse - fromHouse + 12) % 12) || 12;
+    return (((toHouse - fromHouse) % 12) + 12) % 12 + 1;
 }
+/**
+ * BPHS: planets in the 2nd, 3rd, 4th, 10th, 11th and 12th from a planet are
+ * its temporal friends; the rest — the 1st (its own house), 5th, 6th, 7th,
+ * 8th and 9th — are its temporal enemies.
+ */
 const TEMPORAL_FRIEND_HOUSES = new Set([2, 3, 4, 10, 11, 12]);
 function calculateTemporalFriendships(planets) {
     const result = {};
