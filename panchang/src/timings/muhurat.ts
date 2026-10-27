@@ -97,7 +97,11 @@ export function calculateMuhurats(
 
   // 3. Abhijit Muhurat — use existing lib function
   try {
-    const calculateAbhijeetMuhurt = require('../../../lib/abhijeetMuhurt');
+    // lib/ sits 3 levels up from panchang/src/timings (source, jest) but 4 up from
+    // dist/panchang/src/timings (the build the app loads). Both literal paths are
+    // needed: Metro bundles every static require and skips the one that misses.
+    let calculateAbhijeetMuhurt: any;
+    try { calculateAbhijeetMuhurt = require('../../../lib/abhijeetMuhurt'); } catch { calculateAbhijeetMuhurt = require('../../../../lib/abhijeetMuhurt'); }
     // The lib expects sunrise/sunset with seconds
     const sunriseWithSec = sunrise.length === 5 ? sunrise + ':00' : sunrise;
     const sunsetWithSec = sunset.length === 5 ? sunset + ':00' : sunset;

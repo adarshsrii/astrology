@@ -57,7 +57,11 @@ export function calculateKalams(
 
   // 1. Rahu Kalam
   try {
-    const calculateRahuKalam = require('../../../lib/rahuKalam');
+    // lib/ sits 3 levels up from panchang/src/timings (source, jest) but 4 up from
+    // dist/panchang/src/timings (the build the app loads). Both literal paths are
+    // needed: Metro bundles every static require and skips the one that misses.
+    let calculateRahuKalam: any;
+    try { calculateRahuKalam = require('../../../lib/rahuKalam'); } catch { calculateRahuKalam = require('../../../../lib/rahuKalam'); }
     const rahu = calculateRahuKalam(date, sunriseWithSec, sunsetWithSec, tz);
     kalams.push({
       name: 'Rahu Kalam',
@@ -71,7 +75,8 @@ export function calculateKalams(
 
   // 2. Gulika Kalam (same segment-based calculation as Rahu)
   try {
-    const calculateGulikaKalam = require('../../../lib/gulikaKalam');
+    let calculateGulikaKalam: any;
+    try { calculateGulikaKalam = require('../../../lib/gulikaKalam'); } catch { calculateGulikaKalam = require('../../../../lib/gulikaKalam'); }
     const gulikaResult = calculateGulikaKalam(date, sunriseWithSec, sunsetWithSec, tz);
     if (gulikaResult && gulikaResult.start) {
       kalams.push({
@@ -87,7 +92,8 @@ export function calculateKalams(
 
   // 3. Yamaganda (Yamghant Kalam)
   try {
-    const calculateYamghantKalam = require('../../../lib/yamghantKalam');
+    let calculateYamghantKalam: any;
+    try { calculateYamghantKalam = require('../../../lib/yamghantKalam'); } catch { calculateYamghantKalam = require('../../../../lib/yamghantKalam'); }
     const yama = calculateYamghantKalam(date, sunriseWithSec, sunsetWithSec, tz);
     kalams.push({
       name: 'Yamaganda',
@@ -109,7 +115,8 @@ export function calculateKalams(
 
   // 5. Dur Muhurtam
   try {
-    const calculateDurMuhurtam = require('../../../lib/durMuhurtam');
+    let calculateDurMuhurtam: any;
+    try { calculateDurMuhurtam = require('../../../lib/durMuhurtam'); } catch { calculateDurMuhurtam = require('../../../../lib/durMuhurtam'); }
     const durPeriods: Array<{ start: string; end: string }> = calculateDurMuhurtam(
       date,
       sunriseWithSec,
