@@ -9,6 +9,7 @@ const rashi_1 = require("./core/rashi");
 const constants_1 = require("./core/constants");
 const muhurat_1 = require("./timings/muhurat");
 const kalam_1 = require("./timings/kalam");
+const nakshatraKalam_1 = require("./timings/nakshatraKalam");
 const MOON_PHASES = [
     'New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
     'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent',
@@ -482,6 +483,27 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         }
         catch {
             // Timing calculation failed; return empty array
+        }
+        // Amrit Kalam (auspicious) and Varjyam (inauspicious) from the nakshatra's real span;
+        // replaces the blank Varjyam placeholder kalam.ts emits.
+        try {
+            if (sunrise) {
+                const wins = (0, nakshatraKalam_1.nakshatraWindows)((dt) => computeLongitudes(dt, ayanamsa).moonLon, sunrise);
+                const row = (w) => ({
+                    name: w.name,
+                    startTime: formatTimeHHMM(w.start, timezone),
+                    endTime: formatTimeHHMM(w.end, timezone),
+                    description: w.name === 'Varjyam'
+                        ? 'Nakshatra-based inauspicious window; avoid starting new work'
+                        : 'Nakshatra-based nectar window; good for auspicious work',
+                });
+                inauspiciousKalams = inauspiciousKalams.filter((k) => k.name !== 'Varjyam');
+                inauspiciousKalams.push(...wins.filter((w) => w.name === 'Varjyam').map(row));
+                auspiciousMuhurats.push(...wins.filter((w) => w.name === 'Amrit Kalam').map(row));
+            }
+        }
+        catch {
+            // Keep the rest of the timings if the nakshatra search fails.
         }
     }
     // Dinamana / Ratrimana / Madhyahna
