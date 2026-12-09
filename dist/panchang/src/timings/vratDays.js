@@ -9,7 +9,9 @@ const index_1 = require("../utils/index");
 exports.TITHI_INDEX = { SHUKLA_CHATURTHI: 3, PURNIMA: 14, KRISHNA_CHATURTHI: 18, KRISHNA_CHATURDASHI: 28, AMAVASYA: 29 };
 const TITHIS = 30;
 const DEGREES_PER_SIGN = 30;
-const MAKARA = 9; // sign index from Mesha = 0
+// Sign indexes from Mesha = 0.
+const KARKA = 3;
+const MAKARA = 9;
 // The day in five parts: Madhyahna is the third, Aparahna the fourth. Nishita
 // is the eighth of the night's fifteen muhurtas (Drik: two ghatis round
 // midnight, 12:04-12:58 AM for New Delhi's Masik Shivaratri on 16 Jan 2026).
@@ -128,22 +130,28 @@ const DRIK_SUN_LAG_DEGREES = 21 / ARCSEC_PER_DEGREE;
 const sunSignAt = (dt) => Math.floor((0, longitudes_1.computeLongitudes)(dt, (0, longitudes_1.lahiriAyanamsa)(dt) + DRIK_SUN_LAG_DEGREES).sunLon / DEGREES_PER_SIGN);
 /**
  * When the night after `day` hands over to `next`: the midpoint of sunset and
- * sunrise, or sunset itself on the night the Sun enters Makara. Civil midnight
- * where the day has no sunset or the next no sunrise.
+ * sunrise, but sunset itself on the night the Sun enters Makara and the next
+ * sunrise on the night it enters Karka. Civil midnight where the day has no
+ * sunset or the next no sunrise.
  */
-function nightCutOff(day, next) {
-    if (!day.sunset || !next.sunrise)
-        return next.midnight;
-    const midpoint = new Date((day.sunset.getTime() + next.sunrise.getTime()) / 2);
-    const makaraTonight = sunSignAt(day.sunset) !== MAKARA && sunSignAt(midpoint) === MAKARA;
-    return makaraTonight ? day.sunset : midpoint;
+function nightCutOff({ sunset }, { sunrise, midnight }) {
+    if (!sunset || !sunrise)
+        return midnight;
+    const [before, after] = [sunset, sunrise].map(sunSignAt);
+    if (before !== after && after === MAKARA)
+        return sunset;
+    if (before !== after && after === KARKA)
+        return sunrise;
+    return new Date((sunset.getTime() + sunrise.getTime()) / 2);
 }
 /**
  * Is today Sankranti: does the Sun enter a sign between last night's cut-off
  * and tonight's? Drik keeps a night ingress before the night's midpoint on the
  * day before, after it on the next day: New York 2026 Mesha at 12:09 AM on
  * 14 Apr is 13 Apr, Dhanu at 11:59 PM on 15 Dec is 16 Dec. Makara after sunset
- * is always the next day (New Delhi 15 Jan 2027, entry 9:14 PM on the 14th).
+ * is always the next day (New Delhi 15 Jan 2027, entry 9:14 PM on the 14th),
+ * Karka before sunrise always the day before (Sydney 16 Jul 2026, entry 4:15 AM
+ * on the 17th; London 16 Jul 2027, entry 1:22 AM on the 17th).
  */
 function isSankranti([yesterday, today, tomorrow]) {
     return sunSignAt(nightCutOff(yesterday, today)) !== sunSignAt(nightCutOff(today, tomorrow));

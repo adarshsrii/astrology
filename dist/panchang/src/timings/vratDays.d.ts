@@ -60,6 +60,8 @@ export declare function beginsBy(elong: Elongation, index: number, [yesterday, t
  * and tonight's? Drik keeps a night ingress before the night's midpoint on the
  * day before, after it on the next day: New York 2026 Mesha at 12:09 AM on
  * 14 Apr is 13 Apr, Dhanu at 11:59 PM on 15 Dec is 16 Dec. Makara after sunset
- * is always the next day (New Delhi 15 Jan 2027, entry 9:14 PM on the 14th).
+ * is always the next day (New Delhi 15 Jan 2027, entry 9:14 PM on the 14th),
+ * Karka before sunrise always the day before (Sydney 16 Jul 2026, entry 4:15 AM
+ * on the 17th; London 16 Jul 2027, entry 1:22 AM on the 17th).
  */
 export declare function isSankranti([yesterday, today, tomorrow]: Sky[]): boolean;

@@ -7,6 +7,7 @@ const PLACES = {
   KATHMANDU: [27.7172, 85.3240, 'Asia/Kathmandu'],
   NEW_YORK: [40.7128, -74.0060, 'America/New_York'],
   LONDON: [51.5074, -0.1278, 'Europe/London'],
+  SYDNEY: [-33.8688, 151.2093, 'Australia/Sydney'],
 };
 const MONTHS = 12;
 
