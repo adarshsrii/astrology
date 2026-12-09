@@ -3,6 +3,7 @@ import { calculateNakshatra } from './core/nakshatra';
 import { calculateYoga } from './core/yoga';
 import { calculateKarana } from './core/karana';
 import { calculateRashi } from './core/rashi';
+import { computeLongitudes, lahiriAyanamsa } from './calculations/longitudes';
 import {
   normalizeAngle,
   Lang,
@@ -168,62 +169,11 @@ export function calculateFullPanchang(
   const L_AYANA   = isNe ? AYANA_NE                    : AYANA_HI;
   const L_RITU    = isNe ? RITU_NE                     : RITU_HI;
 
-  // Helper: compute sidereal sun/moon longitudes for a given Date
-  function computeLongitudes(dt: Date, ayan: number): { sunLon: number; moonLon: number } {
-    try {
-      const { Ephemeris } = require('./calculations/ephemeris');
-      const eph = new Ephemeris();
-      const sunT = eph.calculatePosition(dt, 'Sun');
-      const moonT = eph.calculatePosition(dt, 'Moon');
-      return {
-        sunLon: normalizeAngle(sunT.longitude - ayan),
-        moonLon: normalizeAngle(moonT.longitude - ayan),
-      };
-    } catch {
-      // Fallback: Jean Meeus low-precision
-      const jd = dt.getTime() / 86400000 + 2440587.5;
-      const T = (jd - 2451545.0) / 36525;
-      const L0 = normalizeAngle(280.46646 + 36000.76983 * T);
-      const M = normalizeAngle(357.52911 + 35999.05029 * T);
-      const Mrad = M * Math.PI / 180;
-      const C = (1.914602 - 0.004817 * T) * Math.sin(Mrad)
-               + 0.019993 * Math.sin(2 * Mrad)
-               + 0.000289 * Math.sin(3 * Mrad);
-      const sLon = normalizeAngle(normalizeAngle(L0 + C) - ayan);
-
-      const Lm = normalizeAngle(218.3165 + 481267.8813 * T);
-      const Mm = normalizeAngle(134.9634 + 477198.8676 * T);
-      const F = normalizeAngle(93.2721 + 483202.0175 * T);
-      const MmRad = Mm * Math.PI / 180;
-      const FRad = F * Math.PI / 180;
-      const moonCorr = 6.289 * Math.sin(MmRad)
-                     - 1.274 * Math.sin(MmRad - 2 * FRad)
-                     + 0.658 * Math.sin(2 * FRad)
-                     - 0.186 * Math.sin(Mrad)
-                     - 0.114 * Math.sin(2 * FRad)
-                     + 0.059 * Math.sin(2 * MmRad)
-                     - 0.057 * Math.sin(MmRad - 2 * FRad + Mrad)
-                     + 0.053 * Math.sin(MmRad + 2 * FRad)
-                     + 0.046 * Math.sin(2 * FRad - Mrad)
-                     + 0.041 * Math.sin(MmRad - Mrad);
-      const mLon = normalizeAngle(normalizeAngle(Lm + moonCorr) - ayan);
-      return { sunLon: sLon, moonLon: mLon };
-    }
-  }
-
   // Try to use Swiss Ephemeris, fall back to SunCalc-based calculations
   let sunLon = 0, moonLon = 0;
   let sunrise: Date | null = null, sunset: Date | null = null;
   let moonrise: Date | null = null, moonset: Date | null = null;
-  let ayanamsa = 24.17; // Default Lahiri approximation for 2026
-
-  try {
-    const { Ephemeris } = require('./calculations/ephemeris');
-    const ephemeris = new Ephemeris();
-    ayanamsa = ephemeris.calculate_lahiri_ayanamsa(noonDate);
-  } catch {
-    // Use default ayanamsa
-  }
+  const ayanamsa = lahiriAyanamsa(noonDate);
 
   // Sunrise/sunset `days` after (or before) the requested one, as SunCalc gives
   // them for that day, so neighbouring days computed on their own agree.

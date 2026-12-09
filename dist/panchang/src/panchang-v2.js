@@ -6,6 +6,7 @@ const nakshatra_1 = require("./core/nakshatra");
 const yoga_1 = require("./core/yoga");
 const karana_1 = require("./core/karana");
 const rashi_1 = require("./core/rashi");
+const longitudes_1 = require("./calculations/longitudes");
 const constants_1 = require("./core/constants");
 const muhurat_1 = require("./timings/muhurat");
 const kalam_1 = require("./timings/kalam");
@@ -133,68 +134,18 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     const L_PAKSHA = isNe ? constants_1.PAKSHA_NE : constants_1.PAKSHA_HI;
     const L_AYANA = isNe ? constants_1.AYANA_NE : constants_1.AYANA_HI;
     const L_RITU = isNe ? constants_1.RITU_NE : constants_1.RITU_HI;
-    // Helper: compute sidereal sun/moon longitudes for a given Date
-    function computeLongitudes(dt, ayan) {
-        try {
-            const { Ephemeris } = require('./calculations/ephemeris');
-            const eph = new Ephemeris();
-            const sunT = eph.calculatePosition(dt, 'Sun');
-            const moonT = eph.calculatePosition(dt, 'Moon');
-            return {
-                sunLon: (0, constants_1.normalizeAngle)(sunT.longitude - ayan),
-                moonLon: (0, constants_1.normalizeAngle)(moonT.longitude - ayan),
-            };
-        }
-        catch {
-            // Fallback: Jean Meeus low-precision
-            const jd = dt.getTime() / 86400000 + 2440587.5;
-            const T = (jd - 2451545.0) / 36525;
-            const L0 = (0, constants_1.normalizeAngle)(280.46646 + 36000.76983 * T);
-            const M = (0, constants_1.normalizeAngle)(357.52911 + 35999.05029 * T);
-            const Mrad = M * Math.PI / 180;
-            const C = (1.914602 - 0.004817 * T) * Math.sin(Mrad)
-                + 0.019993 * Math.sin(2 * Mrad)
-                + 0.000289 * Math.sin(3 * Mrad);
-            const sLon = (0, constants_1.normalizeAngle)((0, constants_1.normalizeAngle)(L0 + C) - ayan);
-            const Lm = (0, constants_1.normalizeAngle)(218.3165 + 481267.8813 * T);
-            const Mm = (0, constants_1.normalizeAngle)(134.9634 + 477198.8676 * T);
-            const F = (0, constants_1.normalizeAngle)(93.2721 + 483202.0175 * T);
-            const MmRad = Mm * Math.PI / 180;
-            const FRad = F * Math.PI / 180;
-            const moonCorr = 6.289 * Math.sin(MmRad)
-                - 1.274 * Math.sin(MmRad - 2 * FRad)
-                + 0.658 * Math.sin(2 * FRad)
-                - 0.186 * Math.sin(Mrad)
-                - 0.114 * Math.sin(2 * FRad)
-                + 0.059 * Math.sin(2 * MmRad)
-                - 0.057 * Math.sin(MmRad - 2 * FRad + Mrad)
-                + 0.053 * Math.sin(MmRad + 2 * FRad)
-                + 0.046 * Math.sin(2 * FRad - Mrad)
-                + 0.041 * Math.sin(MmRad - Mrad);
-            const mLon = (0, constants_1.normalizeAngle)((0, constants_1.normalizeAngle)(Lm + moonCorr) - ayan);
-            return { sunLon: sLon, moonLon: mLon };
-        }
-    }
     // Try to use Swiss Ephemeris, fall back to SunCalc-based calculations
     let sunLon = 0, moonLon = 0;
     let sunrise = null, sunset = null;
     let moonrise = null, moonset = null;
-    let ayanamsa = 24.17; // Default Lahiri approximation for 2026
-    try {
-        const { Ephemeris } = require('./calculations/ephemeris');
-        const ephemeris = new Ephemeris();
-        ayanamsa = ephemeris.calculate_lahiri_ayanamsa(noonDate);
-    }
-    catch {
-        // Use default ayanamsa
-    }
+    const ayanamsa = (0, longitudes_1.lahiriAyanamsa)(noonDate);
     // Sunrise/sunset `days` after (or before) the requested one, as SunCalc gives
     // them for that day, so neighbouring days computed on their own agree.
     const DAY_MS = 86400000;
     const sunTimes = (days) => require('suncalc').getTimes(new Date(noonDate.getTime() + days * DAY_MS), latitude, longitude);
     const night = (days) => ({ sunset: sunTimes(days).sunset, sunrise: sunTimes(days + 1).sunrise });
     const elongation = (dt) => {
-        const l = computeLongitudes(dt, ayanamsa);
+        const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
         return (0, constants_1.normalizeAngle)(l.moonLon - l.sunLon);
     };
     // Get sunrise/sunset first
@@ -245,7 +196,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     }
     // Compute longitudes at SUNRISE (Drik Panchang convention: prevailing tithi at sunrise)
     const sunriseDate = sunrise ?? noonDate;
-    const lons = computeLongitudes(sunriseDate, ayanamsa);
+    const lons = (0, longitudes_1.computeLongitudes)(sunriseDate, ayanamsa);
     sunLon = lons.sunLon;
     moonLon = lons.moonLon;
     const tithi = (0, tithi_1.calculateTithi)(sunLon, moonLon);
@@ -263,7 +214,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         for (let i = 0; i < maxIterations; i++) {
             const mid = Math.floor((lo + hi) / 2);
             const midDate = new Date(mid);
-            const lons = computeLongitudes(midDate, ayanamsa);
+            const lons = (0, longitudes_1.computeLongitudes)(midDate, ayanamsa);
             const val = getValueFn(midDate);
             if (val === startValue) {
                 lo = mid;
@@ -299,7 +250,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     let karanaTransitionTime = '';
     if (sunset) {
         try {
-            const sunsetLons = computeLongitudes(sunset, ayanamsa);
+            const sunsetLons = (0, longitudes_1.computeLongitudes)(sunset, ayanamsa);
             const tithiAtSunset = (0, tithi_1.calculateTithi)(sunsetLons.sunLon, sunsetLons.moonLon);
             const nakshatraAtSunset = (0, nakshatra_1.calculateNakshatra)(sunsetLons.moonLon);
             const yogaAtSunset = (0, yoga_1.calculateYoga)(sunsetLons.sunLon, sunsetLons.moonLon);
@@ -308,7 +259,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
             if (tithiAtSunset.number !== tithi.number) {
                 tithi2 = tithiAtSunset;
                 const transTime = findTransitionTime(sunriseDate, sunset, (dt) => {
-                    const l = computeLongitudes(dt, ayanamsa);
+                    const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, tithi_1.calculateTithi)(l.sunLon, l.moonLon).number;
                 }, tithi.number);
                 tithiTransitionTime = formatTransitionTime(transTime, timezone);
@@ -316,7 +267,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
             if (nakshatraAtSunset.number !== nakshatra.number) {
                 nakshatra2 = nakshatraAtSunset;
                 const transTime = findTransitionTime(sunriseDate, sunset, (dt) => {
-                    const l = computeLongitudes(dt, ayanamsa);
+                    const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, nakshatra_1.calculateNakshatra)(l.moonLon).number;
                 }, nakshatra.number);
                 nakshatraTransitionTime = formatTransitionTime(transTime, timezone);
@@ -324,7 +275,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
             if (yogaAtSunset.number !== yoga.number) {
                 yoga2 = yogaAtSunset;
                 const transTime = findTransitionTime(sunriseDate, sunset, (dt) => {
-                    const l = computeLongitudes(dt, ayanamsa);
+                    const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, yoga_1.calculateYoga)(l.sunLon, l.moonLon).number;
                 }, yoga.number);
                 yogaTransitionTime = formatTransitionTime(transTime, timezone);
@@ -332,7 +283,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
             if (karanaAtSunset.number !== karana.number) {
                 karana2 = karanaAtSunset;
                 const transTime = findTransitionTime(sunriseDate, sunset, (dt) => {
-                    const l = computeLongitudes(dt, ayanamsa);
+                    const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, karana_1.calculateKarana)(l.sunLon, l.moonLon).number;
                 }, karana.number);
                 karanaTransitionTime = formatTransitionTime(transTime, timezone);
@@ -386,7 +337,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     // Verified: 2026-04-06 → VS 2083, Saka 1948 (Chaitra, Shukla Paksha)
     // The lunar month this day belongs to (core/lunation.ts), for the month names
     // below. Null only without sunrise or ephemeris.
-    const sunSignAt = (dt) => (0, rashi_1.calculateRashi)(computeLongitudes(dt, ayanamsa).sunLon).number;
+    const sunSignAt = (dt) => (0, rashi_1.calculateRashi)((0, longitudes_1.computeLongitudes)(dt, ayanamsa).sunLon).number;
     let month = null;
     try {
         if (sunrise)
@@ -513,7 +464,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         // replaces the blank Varjyam placeholder kalam.ts emits.
         try {
             if (sunrise) {
-                const wins = (0, nakshatraKalam_1.nakshatraWindows)((dt) => computeLongitudes(dt, ayanamsa).moonLon, sunrise);
+                const wins = (0, nakshatraKalam_1.nakshatraWindows)((dt) => (0, longitudes_1.computeLongitudes)(dt, ayanamsa).moonLon, sunrise);
                 const row = (w) => ({
                     name: w.name,
                     startTime: formatTimeHHMM(w.start, timezone),
