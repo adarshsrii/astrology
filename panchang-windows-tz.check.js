@@ -16,7 +16,10 @@ const { execFileSync } = require('node:child_process');
 const MACHINE_ZONES = ['UTC', 'Asia/Kolkata', 'Australia/Sydney', 'Pacific/Auckland', 'America/Los_Angeles'];
 const THIS_TZ = '--this-tz';
 const FINGERPRINT = 'fingerprint ';
-const FINGERPRINT_DAYS = 31; // all of December 2026
+// December 2026, and 25 Mar to 7 Apr 2027: Lucknow's noon on 1 Apr is still
+// 31 Mar in Los Angeles, which is where the samvat's month rule changes.
+const FINGERPRINT_RANGES = [['2026-12-01', 31], ['2027-03-25', 14]];
+const FINGERPRINT_DAYS = FINGERPRINT_RANGES.reduce((n, [, days]) => n + days, 0);
 
 if (process.argv[2] !== THIS_TZ) {
   const prints = MACHINE_ZONES.map((tz) => {
@@ -108,10 +111,11 @@ assert.deepEqual(atSunrise, { sunrise: '06:44', nakshatra: 'Jyeshtha', yoga: 'Dh
 
 // Everything else (vara, samvat, moonrise, Varjyam, Amrit Kalam, ...) is compared
 // across zones by the parent, through this fingerprint.
-const results = Array.from({ length: FINGERPRINT_DAYS }, (_, i) => {
-  const d = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+const DAY_MS = 86400000;
+const results = FINGERPRINT_RANGES.flatMap(([first, days]) => Array.from({ length: days }, (_, i) => {
+  const d = new Date(Date.parse(first) + i * DAY_MS).toISOString().slice(0, 10);
   return calculateFullPanchang(d, lucknow.lat, lucknow.lon, lucknow.tz);
-});
+}));
 // Mobile passes its local noon and reads the answer's local date back
 const pradosh = findNextPradosh(new Date(`${DATE}T12:00:00`), lucknow.lat, lucknow.lon, lucknow.tz);
 const pradoshDay = [pradosh.date.getFullYear(), pradosh.date.getMonth() + 1, pradosh.date.getDate()].join('-');
