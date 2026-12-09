@@ -109,24 +109,28 @@ if (!find(plain, 'Pradosh Vrat')) {
 // on EVERY start date. A guess that is off by a day silently shows the wrong
 // date on screen, and nothing else in the app would ever catch it.
 const { findNextPradosh } = require('./dist/panchang/src/panchang-v2');
+// findNextPradosh works in the caller's LOCAL calendar days (mobile passes its
+// local noon and reads the answer with getDate()), so the scan does too; UTC
+// days broke this check on a machine in Auckland or Los Angeles.
+const localDay = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 const blind = (from) => {
   for (let i = 0; i <= 32; i++) {
-    const d = new Date(from.getTime() + i * 86400000);
-    const p = calculateFullPanchang(d, LOC.latitude, LOC.longitude, LOC.timezone);
+    const iso = localDay(new Date(from.getTime() + i * 86400000));
+    const p = calculateFullPanchang(iso, LOC.latitude, LOC.longitude, LOC.timezone);
     const m = (p.auspiciousMuhurats || []).find((x) => x.name === 'Pradosh Vrat');
-    if (m) return { iso: d.toISOString().slice(0, 10), startTime: m.startTime, endTime: m.endTime };
+    if (m) return { iso, startTime: m.startTime, endTime: m.endTime };
   }
   return null;
 };
 
 let checked = 0;
 for (let i = 0; i < 31; i++) {
-  const from = new Date(Date.UTC(2026, 8, 20, 6) + i * 86400000);
+  const from = new Date(2026, 8, 20 + i, 12);
   const fast = findNextPradosh(from, LOC.latitude, LOC.longitude, LOC.timezone);
   const slow = blind(from);
-  assert.ok(fast, `findNextPradosh returned nothing for ${from.toISOString().slice(0, 10)}`);
-  assert.equal(fast.date.toISOString().slice(0, 10), slow.iso,
-    `from ${from.toISOString().slice(0, 10)}: the tithi guess landed on ${fast.date.toISOString().slice(0, 10)}, a day-by-day scan says ${slow.iso}`);
+  assert.ok(fast, `findNextPradosh returned nothing for ${localDay(from)}`);
+  assert.equal(localDay(fast.date), slow.iso,
+    `from ${localDay(from)}: the tithi guess landed on ${localDay(fast.date)}, a day-by-day scan says ${slow.iso}`);
   // And the times must be READ BACK from the day's own muhurat list, not
   // recomputed — one definition of the window, not two.
   assert.equal(fast.startTime, slow.startTime);
@@ -136,12 +140,12 @@ for (let i = 0; i < 31; i++) {
 
 // On a Pradosh day it must answer "today", not skip to the next one — the card
 // would otherwise advertise a window two weeks away while one is running.
-const onDay = findNextPradosh(new Date(pradoshDays[0].d + 'T06:00:00Z'),
+const onDay = findNextPradosh(new Date(pradoshDays[0].d + 'T12:00:00'),
   LOC.latitude, LOC.longitude, LOC.timezone);
 assert.equal(onDay.daysAhead, 0, 'on a Pradosh day, the next Pradosh is today');
 // Also when the Pradosh day is a Dwadashi evening, which the tithi guess aims past
 const LUCKNOW = [26.8467, 80.9462, 'Asia/Kolkata'];
-const dwadashiEvening = findNextPradosh(new Date('2026-12-21T06:00:00Z'), ...LUCKNOW);
+const dwadashiEvening = findNextPradosh(new Date('2026-12-21T12:00:00'), ...LUCKNOW);
 assert.equal(dwadashiEvening.daysAhead, 0, 'Lucknow 21 Dec 2026 (Trayodashi from 17:36) is itself the Pradosh day');
 
 console.log(`  ${drikChecked} Drik Pradosh days (Lucknow, Sydney, New York) and their windows match`);
