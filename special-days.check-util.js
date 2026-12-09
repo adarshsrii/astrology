@@ -40,4 +40,4 @@ function assertDrikLists({ year, tag, lists }) {
   return count;
 }
 
-module.exports = { yearDays, tagged, list, assertDrikLists };
+module.exports = { PLACES, yearDays, tagged, list, assertDrikLists };

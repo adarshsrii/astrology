@@ -199,8 +199,29 @@ console.log(m.days.length);                       // 31
 console.log(m.days[20].date, m.days[20].sunrise); // "2026-03-21" "6:25 AM"   (h:mm AM here, not HH:mm)
 console.log(m.days[20].tithi);                    // { name: "Shukla Tritiya", paksha: "Shukla", progress: 18.2 }
 console.log(m.days.filter(d => d.specialDays.length).map(d => `${d.date}:${d.specialDays.join("/")}`).join(" "));
-// 2026-03-01:Pradosh 2026-03-03:Purnima 2026-03-07:Chaturthi 2026-03-15:Ekadashi/Sankranti 2026-03-17:Pradosh
-// 2026-03-18:Shivaratri 2026-03-19:Amavasya 2026-03-22:Chaturthi 2026-03-29:Ekadashi 2026-03-31:Pradosh
+// 2026-03-01:Pradosh 2026-03-03:Purnima 2026-03-06:Chaturthi 2026-03-15:Ekadashi/Sankranti 2026-03-16:Pradosh
+// 2026-03-17:Shivaratri 2026-03-18:Amavasya 2026-03-22:Chaturthi 2026-03-29:Ekadashi 2026-03-30:Pradosh
+```
+
+#### `monthlyPanchangDays(year, month, { latitude, longitude, timezone })`
+
+The same days as a generator, so an app can give its UI a turn between steps. It yields `null` while it reads the days before the first one is ready, then one `DailySummary` per step.
+
+#### `specialDaysOn(date, { latitude, longitude, timezone })`
+
+Just the `specialDays` of one `yyyy-MM-dd` date, identical to the month's. Throws a `RangeError` on an invalid date.
+
+```javascript
+const { monthlyPanchangDays, specialDaysOn } = require("astrology-insights");
+
+const delhi = { latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
+async function showMonth() {
+  for (const day of monthlyPanchangDays(2026, 3, delhi)) {
+    if (day) console.log(day.date, day.specialDays);
+    await new Promise((resolve) => setTimeout(resolve, 0)); // let the UI draw
+  }
+}
+console.log(specialDaysOn("2026-03-15", delhi)); // [ "Ekadashi", "Sankranti" ]
 ```
 
 #### Core element calculators

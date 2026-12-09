@@ -1,10 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.calculateMonthlyPanchang = void 0;
+exports.specialDaysOn = exports.monthlyPanchangDays = exports.calculateMonthlyPanchang = void 0;
 const panchang_v2_1 = require("./panchang-v2");
 const vratDays_1 = require("./timings/vratDays");
 const EKADASHI = 11;
 const DWADASHI = 12;
+// The vrat rules read from the day before to two days after.
+const FIRST_OFFSET = -1;
+const LAST_OFFSET = 2;
 /**
  * Calculate Panchang for every day of a given month.
  *
@@ -16,25 +19,64 @@ const DWADASHI = 12;
  * @returns MonthlyPanchangResult with a DailySummary for each day
  */
 function calculateMonthlyPanchang(year, month, latitude, longitude, timezone) {
-    // Number of days in this month (day 0 of next month = last day of this month)
-    const daysInMonth = new Date(year, month, 0).getDate();
-    // Memoised and lazy: the vrat rules may read the day before day 1 or two past the last.
-    const cache = new Map();
-    const at = (day) => {
-        if (!cache.has(day))
-            cache.set(day, (0, panchang_v2_1.calculateFullPanchang)(isoDate(year, month, day), latitude, longitude, timezone));
-        return cache.get(day);
-    };
-    const sky = (day) => (0, vratDays_1.skyOf)(at(day), timezone);
-    const vratsOn = (day) => vratsOf([-1, 0, 1, 2].map((offset) => sky(day + offset)));
     const days = [];
-    for (let day = 1; day <= daysInMonth; day++) {
-        const isEkadashi = isEkadashiVrat((offset) => at(day + offset));
-        days.push(toDailySummary({ date: isoDate(year, month, day), panchang: at(day), isEkadashi, vrats: vratsOn(day) }));
-    }
+    for (const day of monthlyPanchangDays(year, month, { latitude, longitude, timezone }))
+        if (day)
+            days.push(day);
     return { year, month, location: { lat: latitude, lon: longitude, timezone }, days };
 }
 exports.calculateMonthlyPanchang = calculateMonthlyPanchang;
+/**
+ * The days of calculateMonthlyPanchang one at a time, so a caller can give the
+ * UI a turn between steps. Each step computes one new day's panchang; the first
+ * steps only read the neighbours day 1's rules need, and yield null.
+ */
+function* monthlyPanchangDays(year, month, place) {
+    // Number of days in this month (day 0 of next month = last day of this month)
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const at = monthReader(year, month, place);
+    for (let day = 1 + FIRST_OFFSET; day < 1 + LAST_OFFSET; day++) {
+        at(day);
+        yield null;
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+        yield toDailySummary(dayInput(place.timezone, (offset) => at(day + offset)));
+    }
+}
+exports.monthlyPanchangDays = monthlyPanchangDays;
+/**
+ * `specialDays` of one date (yyyy-MM-dd), as calculateMonthlyPanchang gives
+ * them, from that day's panchang and the three neighbours its rules read.
+ */
+function specialDaysOn(date, place) {
+    const [year, month, day] = date.split('-').map(Number);
+    // Checked first: isoDate would roll 30 Feb into March, and throws its own error on NaN.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isoDate(year, month, day) !== date) {
+        throw new RangeError(`specialDaysOn: not a yyyy-MM-dd date: ${date}`);
+    }
+    const at = monthReader(year, month, place);
+    return specialDaysOf(dayInput(place.timezone, (offset) => at(day + offset)));
+}
+exports.specialDaysOn = specialDaysOn;
+/** Panchangs by day of the month, each computed once; the vrat rules read past both ends of the month. */
+function monthReader(year, month, { latitude, longitude, timezone }) {
+    const cache = new Map();
+    return (day) => {
+        const cached = cache.get(day);
+        if (cached)
+            return cached;
+        const panchang = (0, panchang_v2_1.calculateFullPanchang)(isoDate(year, month, day), latitude, longitude, timezone);
+        cache.set(day, panchang);
+        return panchang;
+    };
+}
+/** Day 0's panchang and vrats; `at` reads the days round it by offset. */
+function dayInput(timezone, at) {
+    const skies = [];
+    for (let offset = FIRST_OFFSET; offset <= LAST_OFFSET; offset++)
+        skies.push((0, vratDays_1.skyOf)(at(offset), timezone));
+    return { panchang: at(0), isEkadashi: isEkadashiVrat(at), vrats: vratsOf(skies) };
+}
 /** yyyy-MM-dd of `day` in the month; 0 and daysInMonth+1 roll into the neighbours. */
 function isoDate(year, month, day) {
     return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
@@ -106,7 +148,8 @@ function specialDaysOf({ panchang, isEkadashi, vrats }) {
     return tags.filter(([on]) => on).map(([, name]) => name);
 }
 function toDailySummary(input) {
-    const { date, panchang, isEkadashi } = input;
+    const { panchang, isEkadashi } = input;
+    const { date } = panchang;
     const [tithi, nakshatra] = [panchang.tithi[0], panchang.nakshatra[0]];
     const specialDays = specialDaysOf(input);
     return {

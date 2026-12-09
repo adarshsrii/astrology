@@ -17,7 +17,7 @@ const calculateGulikaKalam = require('./lib/gulikaKalam');
 
 // v2 Panchang (compiled JS, uses SunCalc + Jean Meeus fallback)
 const { calculateFullPanchang } = require('./dist/panchang/src/panchang-v2');
-const { calculateMonthlyPanchang } = require('./dist/panchang/src/monthly');
+const { calculateMonthlyPanchang, monthlyPanchangDays, specialDaysOn } = require('./dist/panchang/src/monthly');
 
 // v2 Core modules (pure math, no external deps)
 const { calculateTithi } = require('./dist/panchang/src/core/tithi');
@@ -77,6 +77,8 @@ module.exports = {
   // Panchang v2
   calculateFullPanchang,
   calculateMonthlyPanchang,
+  monthlyPanchangDays,
+  specialDaysOn,
   calculateTithi,
   calculateNakshatraV2,
   calculateYoga,
