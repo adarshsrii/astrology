@@ -100,7 +100,7 @@ function calculateMuhurats(sunrise, sunset, date, lat, lon, tz, isPradoshDay = f
     catch {
         // Fallback: compute manually (muhurta #8, i.e. index 7-8 after sunrise)
         const abhijitStart = sunriseMin + muhurtaDuration * 7;
-        const abhijitEnd = sunriseMin + muhurtaDuration * 9;
+        const abhijitEnd = sunriseMin + muhurtaDuration * 8;
         muhurats.push({
             name: 'Abhijit Muhurat',
             startTime: minutesToHHMM(abhijitStart),
