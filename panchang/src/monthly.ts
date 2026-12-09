@@ -97,7 +97,7 @@ function vratsOf(skies: Sky[]): Vrats {
     purnima: beginsBy(elongationAt, TITHI_INDEX.PURNIMA, madh),
     amavasya: kept(TITHI_INDEX.AMAVASYA, [yesterday, today, tomorrow].map(aparahna), true),
     chaturthi: kept(TITHI_INDEX.SHUKLA_CHATURTHI, madh, true)
-      || kept(TITHI_INDEX.KRISHNA_CHATURTHI, [yesterday, today, tomorrow].map(moonrise)),
+      || kept(TITHI_INDEX.KRISHNA_CHATURTHI, [moonrise(yesterday, today), moonrise(today, tomorrow), moonrise(tomorrow, after)]),
     shivaratri: kept(TITHI_INDEX.KRISHNA_CHATURDASHI, [nishita(yesterday, today), nishita(today, tomorrow), nishita(tomorrow, after)]),
     sankranti: isSankranti(skies),
   };

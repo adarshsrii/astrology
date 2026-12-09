@@ -47,7 +47,19 @@ const aparahna = (day) => part(day.sunrise, day.sunset, DAY_PARTS, APARAHNA_PART
 exports.aparahna = aparahna;
 const nishita = (day, next) => part(day.sunset, next.sunrise, NIGHT_MUHURTAS, NISHITA_MUHURTA);
 exports.nishita = nishita;
-const moonrise = (day) => day.moonrise && { start: day.moonrise, end: day.moonrise };
+/**
+ * The moonrise of the Hindu day, sunrise to sunrise, so one after midnight is
+ * the day before's: London's at 12:15 AM on 6 Apr 2026 is Drik's Sankashti of
+ * 5 Apr. The civil day's own where the Sun does not rise.
+ */
+function moonrise(day, next) {
+    const { sunrise } = day;
+    const nextSunrise = next.sunrise;
+    const rise = sunrise && nextSunrise
+        ? [day.moonrise, next.moonrise].find((m) => m && m >= sunrise && m < nextSunrise)
+        : day.moonrise;
+    return rise ? { start: rise, end: rise } : null;
+}
 exports.moonrise = moonrise;
 /**
  * Is today the vrat day of tithi `index`, kept in the window (Madhyahna,
@@ -103,10 +115,11 @@ function beginsBy(elong, index, [yesterday, today]) {
 }
 exports.beginsBy = beginsBy;
 // Drik's Sun enters each sign 21" of arc (8-9.5 min) after Swiss Ephemeris
-// Lahiri: fitted to Drik's 12 Kathmandu 2026 Sankranti moments, all then
-// within a minute (Dhanu 10:44 AM on 16 Dec, not 10:36). Drik's own pages put
-// its ayanamsa 24.2" above SE Lahiri, less about a minute its 2026 positions
-// run ahead. ponytail: Sankranti only; the panchang's sunSign and the lunar
+// Lahiri: fitted to Drik's 12 Kathmandu 2026 Sankranti moments (Dhanu 10:44 AM
+// on 16 Dec, not 10:36), and checked by the astrology review against Drik's
+// Kathmandu moments of 2022, 2026, 2027 and 2031: mean 20.8-21.1", error at
+// most 0.8 min. Drik's own pages put its ayanamsa 24.2" above SE Lahiri, less
+// about a minute its 2026 positions run ahead. ponytail: Sankranti only; the panchang's sunSign and the lunar
 // month's sign still use plain SE Lahiri, so they can differ within ~9 min of
 // an ingress. Move it into lahiriAyanamsa once the Moon side is understood.
 const ARCSEC_PER_DEGREE = 3600;

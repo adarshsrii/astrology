@@ -22,7 +22,12 @@ export declare function skyOf(p: PanchangResult, timezone: string): Sky;
 export declare const madhyahna: (day: Sky) => Span;
 export declare const aparahna: (day: Sky) => Span;
 export declare const nishita: (day: Sky, next: Sky) => Span;
-export declare const moonrise: (day: Sky) => Span | null;
+/**
+ * The moonrise of the Hindu day, sunrise to sunrise, so one after midnight is
+ * the day before's: London's at 12:15 AM on 6 Apr 2026 is Drik's Sankashti of
+ * 5 Apr. The civil day's own where the Sun does not rise.
+ */
+export declare function moonrise(day: Sky, next: Sky): Span | null;
 /** A tithi kept in a window; `earlier`: one wholly between two windows goes to the day before it, else the day after. */
 export interface KeptTithi {
     index: number;

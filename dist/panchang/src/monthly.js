@@ -84,7 +84,7 @@ function vratsOf(skies) {
         purnima: (0, vratDays_1.beginsBy)(vratDays_1.elongationAt, vratDays_1.TITHI_INDEX.PURNIMA, madh),
         amavasya: kept(vratDays_1.TITHI_INDEX.AMAVASYA, [yesterday, today, tomorrow].map(vratDays_1.aparahna), true),
         chaturthi: kept(vratDays_1.TITHI_INDEX.SHUKLA_CHATURTHI, madh, true)
-            || kept(vratDays_1.TITHI_INDEX.KRISHNA_CHATURTHI, [yesterday, today, tomorrow].map(vratDays_1.moonrise)),
+            || kept(vratDays_1.TITHI_INDEX.KRISHNA_CHATURTHI, [(0, vratDays_1.moonrise)(yesterday, today), (0, vratDays_1.moonrise)(today, tomorrow), (0, vratDays_1.moonrise)(tomorrow, after)]),
         shivaratri: kept(vratDays_1.TITHI_INDEX.KRISHNA_CHATURDASHI, [(0, vratDays_1.nishita)(yesterday, today), (0, vratDays_1.nishita)(today, tomorrow), (0, vratDays_1.nishita)(tomorrow, after)]),
         sankranti: (0, vratDays_1.isSankranti)(skies),
     };
