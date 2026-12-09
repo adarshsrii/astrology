@@ -39,3 +39,32 @@ export function monthNewMoon(elong: Elongation, sunrise: Date, nextSunrise: Date
   if (newMoon < sunrise || elong(nextSunrise) >= DEGREES_PER_TITHI) return newMoon;
   return lastNewMoon(elong, new Date(newMoon.getTime() - DAY_MS));
 }
+
+const SYNODIC_DAYS = 29.53;
+const KRISHNA_START = 180; // Krishna Pratipada begins
+
+/** The amanta month a civil day belongs to. */
+export interface LunarMonth {
+  /** The Sun's sidereal sign (1 = Mesha) at the opening new moon: Meena opens Chaitra, Mesha Vaisakha, ... */
+  sign: number;
+  /** No sankranti before the next new moon: Adhik, named after the month that follows (same sign). */
+  adhik: boolean;
+  /** The day is in the month's Krishna half (purnimanta then names the next month). */
+  krishna: boolean;
+}
+
+/**
+ * By the tithi at sunrise, with no kshaya exception: Drik's day panchang puts
+ * Lucknow 19 Mar 2026 (Amavasya at sunrise, Pratipada wholly inside the day)
+ * in Phalguna amanta / Chaitra purnimanta, Krishna paksha, though the samvat
+ * turns that day (monthNewMoon); and 24 Dec 2026 (Purnima at sunrise, Krishna
+ * Pratipada inside the day) in Margashirsha purnimanta.
+ * ponytail: Kshaya masa (two sankrantis in one month) is not detected; the
+ * month takes the first sign's name. None is due before 2124.
+ */
+export function lunarMonth(elong: Elongation, sunSignAt: (dt: Date) => number, sunrise: Date): LunarMonth {
+  const opener = lastNewMoon(elong, sunrise);
+  const sign = sunSignAt(opener);
+  const nextNewMoon = elongationTime(elong, 0, new Date(opener.getTime() + SYNODIC_DAYS * DAY_MS));
+  return { sign, adhik: sunSignAt(nextNewMoon) === sign, krishna: elong(sunrise) >= KRISHNA_START };
+}

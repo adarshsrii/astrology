@@ -2,7 +2,7 @@
 // Moments on the moon-sun elongation (moon minus sun, 0-360°; the ayanamsa
 // cancels, so sidereal or tropical gives the same answer). A tithi is 12° of it.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.monthNewMoon = exports.elongationTime = exports.DEGREES_PER_TITHI = void 0;
+exports.lunarMonth = exports.monthNewMoon = exports.elongationTime = exports.DEGREES_PER_TITHI = void 0;
 exports.DEGREES_PER_TITHI = 12;
 const DAY_MS = 86400000;
 // The moon gains 10-15°/day on the sun; stepping by the mean rate shrinks the
@@ -38,3 +38,21 @@ function monthNewMoon(elong, sunrise, nextSunrise) {
     return lastNewMoon(elong, new Date(newMoon.getTime() - DAY_MS));
 }
 exports.monthNewMoon = monthNewMoon;
+const SYNODIC_DAYS = 29.53;
+const KRISHNA_START = 180; // Krishna Pratipada begins
+/**
+ * By the tithi at sunrise, with no kshaya exception: Drik's day panchang puts
+ * Lucknow 19 Mar 2026 (Amavasya at sunrise, Pratipada wholly inside the day)
+ * in Phalguna amanta / Chaitra purnimanta, Krishna paksha, though the samvat
+ * turns that day (monthNewMoon); and 24 Dec 2026 (Purnima at sunrise, Krishna
+ * Pratipada inside the day) in Margashirsha purnimanta.
+ * ponytail: Kshaya masa (two sankrantis in one month) is not detected; the
+ * month takes the first sign's name. None is due before 2124.
+ */
+function lunarMonth(elong, sunSignAt, sunrise) {
+    const opener = lastNewMoon(elong, sunrise);
+    const sign = sunSignAt(opener);
+    const nextNewMoon = elongationTime(elong, 0, new Date(opener.getTime() + SYNODIC_DAYS * DAY_MS));
+    return { sign, adhik: sunSignAt(nextNewMoon) === sign, krishna: elong(sunrise) >= KRISHNA_START };
+}
+exports.lunarMonth = lunarMonth;

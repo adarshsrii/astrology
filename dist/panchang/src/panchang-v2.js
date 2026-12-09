@@ -384,6 +384,17 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     //          Saka = Gregorian - 78 (after), -79 (before)
     //
     // Verified: 2026-04-06 → VS 2083, Saka 1948 (Chaitra, Shukla Paksha)
+    // The lunar month this day belongs to (core/lunation.ts), for the month names
+    // below. Null only without sunrise or ephemeris.
+    const sunSignAt = (dt) => (0, rashi_1.calculateRashi)(computeLongitudes(dt, ayanamsa).sunLon).number;
+    let month = null;
+    try {
+        if (sunrise)
+            month = (0, lunation_1.lunarMonth)(elongation, sunSignAt, sunrise);
+    }
+    catch {
+        // Fall back to the Sun-sign month below rather than fail the panchang.
+    }
     // From the date string, not noonDate.getFullYear()/getMonth(): those read the
     // machine's zone, which is the previous day (or year) west of the place.
     const [gregYear, gregMonthNumber] = varaDateStr.split('-').map(Number);
@@ -407,8 +418,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         chaitraShuklaStarted = gregMonth >= 3;
         try {
             if (sunrise) {
-                const opener = (0, lunation_1.monthNewMoon)(elongation, sunrise, sunTimes(1).sunrise);
-                const openerSign = (0, rashi_1.calculateRashi)(computeLongitudes(opener, ayanamsa).sunLon).number;
+                const openerSign = sunSignAt((0, lunation_1.monthNewMoon)(elongation, sunrise, sunTimes(1).sunrise));
                 chaitraShuklaStarted = openerSign === 12 || openerSign <= 6;
             }
         }
@@ -421,23 +431,14 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     const samvatsarIndex = ((vikramSamvat - 51) % 60 + 60) % 60;
     const samvatsar = SAMVATSARS[samvatsarIndex];
     // ── Hindu Lunar Month (Masa) ──────────────────────────────────────────────
-    //
-    // The lunar month is named after the solar month in which the preceding
-    // Amavasya (new moon) occurred.
-    //
-    // Two systems:
-    //   Amanta  (South India) — month ends at Amavasya
-    //   Purnimant (North India) — month ends at Purnima
-    //     → Krishna paksha: same month name in both systems
-    //     → Shukla paksha: Purnimant is one month ahead of Amanta
-    //
-    // Sun sign → Amanta month:
-    //   Mesha (1) → Vaisakha    Vrishabha (2) → Jyeshtha
-    //   Mithuna (3) → Ashadha    Karka (4) → Shravana
-    //   Simha (5) → Bhadrapada   Kanya (6) → Ashvina
-    //   Tula (7) → Kartika       Vrischika (8) → Margashirsha
-    //   Dhanu (9) → Pausha        Makara (10) → Magha
-    //   Kumbha (11) → Phalguna    Meena (12) → Chaitra
+    // Amanta (month ends at Amavasya) is named by the Sun's sign at the new moon
+    // that opens it: Meena → Chaitra, Mesha → Vaisakha, ... Kumbha → Phalguna.
+    // Purnimanta (ends at Purnima; Drik's default for North India, and
+    // `hinduMonth`) is the same in Shukla paksha and the next name in Krishna,
+    // except in an Adhik month, which both systems bound by Amavasya. Drik prints
+    // an Adhik month as "Jyeshtha (Adhik)" (Lucknow, 1 Jun 2026).
+    // 2.3.8 and earlier named both by TODAY's Sun sign, a fortnight early after
+    // every sankranti (Lucknow 21 Dec 2026 read Pausha; Drik: Margashirsha).
     const LUNAR_MONTHS = [
         'Vaisakha', 'Jyeshtha', 'Ashadha', 'Shravana',
         'Bhadrapada', 'Ashvina', 'Kartika', 'Margashirsha',
@@ -448,41 +449,12 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         'भाद्रपद', 'आश्विन', 'कार्तिक', 'मार्गशीर्ष',
         'पौष', 'माघ', 'फाल्गुन', 'चैत्र',
     ];
-    const amantaIndex = sunSign.number - 1;
-    // Purnimant system (North India):
-    //   Month order: Shukla Pratipada → Purnima → Krishna Pratipada → Amavasya
-    //   The Krishna half FOLLOWS the Shukla half within the SAME month.
-    //
-    // Amanta system (South India):
-    //   Month order: Krishna Pratipada → Amavasya → Shukla Pratipada → Purnima
-    //   The Shukla half FOLLOWS the Krishna half within the SAME month.
-    //
-    // Relationship: Purnimant month = Amanta month + 1 during Krishna paksha.
-    //   During Shukla: both systems agree on the month name.
-    //   During Krishna: Amanta calls it month N, Purnimant calls it month N+1.
-    //
-    // Example April 6, 2026: Sun in Pisces → Amanta = Chaitra.
-    //   Krishna Chaturthi → Purnimant = Chaitra (Krishna half of Chaitra).
-    //   This is because Chaitra Shukla already passed, now in Chaitra Krishna.
-    //
-    // So: Purnimant during Shukla = Amanta month name
-    //     Purnimant during Krishna = Amanta month + 1 name
-    // BUT the convention is: Purnimant Krishna belongs to the month that
-    // had the preceding Shukla. Since Amanta's Shukla = same month,
-    // Purnimant Krishna = Amanta + 1.
-    //
-    // Wait — verified against Drik Panchang:
-    //   April 6, 2026 = Chaitra Krishna Chaturthi (both systems).
-    // This means for this date, Purnimant = Chaitra, Amanta = Chaitra.
-    // The +1 rule applies only when AMANTA has moved to next month but
-    // PURNIMANT hasn't yet (i.e., between Purnima and Amavasya).
-    //
-    // Simplification: Since both systems often agree on the name for most
-    // of the month, and the Sun-sign based calculation gives Amanta directly,
-    // we use Amanta as the primary Hindu month (matches Drik Panchang).
-    const L_MONTHS = isNe ? constants_1.LUNAR_MONTHS_NE : LUNAR_MONTHS_HI;
-    const hinduMonth = localized ? L_MONTHS[amantaIndex] : LUNAR_MONTHS[amantaIndex];
-    const hinduMonthAmanta = hinduMonth;
+    const L_MONTHS = localized ? (isNe ? constants_1.LUNAR_MONTHS_NE : LUNAR_MONTHS_HI) : LUNAR_MONTHS;
+    const ADHIK = localized ? (name) => `अधिक ${name}` : (name) => `${name} (Adhik)`;
+    const amantaIndex = (month ? month.sign : sunSign.number) - 1;
+    const amantaName = L_MONTHS[amantaIndex];
+    const hinduMonthAmanta = month?.adhik ? ADHIK(amantaName) : amantaName;
+    const hinduMonth = month?.krishna && !month.adhik ? L_MONTHS[(amantaIndex + 1) % 12] : hinduMonthAmanta;
     const varaDate = new Date(varaDateStr + 'T12:00:00Z'); // Noon UTC — safe for any timezone
     const varaDay = varaDate.getUTCDay();
     const vara = {
