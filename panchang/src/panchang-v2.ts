@@ -517,7 +517,10 @@ export function calculateFullPanchang(
 
   const sunriseStr = formatTimeHHMM(sunrise, timezone);
   const sunsetStr = formatTimeHHMM(sunset, timezone);
-  const dateStr = noonDate.toISOString().split('T')[0];
+  // The caller's date string as given: noonDate is the machine's noon, which is
+  // the day before in UTC on a phone east of UTC+12 (NZ), so the kalams took the
+  // previous weekday while the vara said today.
+  const dateStr = varaDateStr;
 
   // Calculate auspicious muhurats and inauspicious kalams
   let auspiciousMuhurats: { name: string; startTime: string; endTime: string; description?: string }[] = [];
