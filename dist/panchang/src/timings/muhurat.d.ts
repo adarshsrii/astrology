@@ -8,4 +8,19 @@ export interface MuhuratEntry {
     endTime: string;
     description: string;
 }
-export declare function calculateMuhurats(sunrise: string, sunset: string, date: string, lat: number, lon: number, tz: string, isPradoshDay?: boolean): MuhuratEntry[];
+/**
+ * Calculate all auspicious muhurats for a given date.
+ *
+ * @param sunrise - "HH:mm" format
+ * @param sunset  - "HH:mm" format
+ * @param date    - "yyyy-MM-dd" format
+ * @param lat     - latitude
+ * @param lon     - longitude
+ * @param tz      - IANA timezone
+ * @param pradosh - the Pradosh Vrat window ("HH:mm") when this is the Pradosh
+ *   day (see timings/pradosh.ts). Optional, so a caller without one gets no row.
+ */
+export declare function calculateMuhurats(sunrise: string, sunset: string, date: string, lat: number, lon: number, tz: string, pradosh?: {
+    start: string;
+    end: string;
+} | null): MuhuratEntry[];

@@ -34,6 +34,7 @@ import { PanchangResult, Location } from './types';
 import { calculateMuhurats } from './timings/muhurat';
 import { calculateKalams } from './timings/kalam';
 import { nakshatraWindows } from './timings/nakshatraKalam';
+import { pradoshWindow, Night } from './timings/pradosh';
 import { DateTime } from 'luxon';
 
 const MOON_PHASES = [
@@ -222,6 +223,17 @@ export function calculateFullPanchang(
   } catch {
     // Use default ayanamsa
   }
+
+  // Sunrise/sunset `days` after (or before) the requested one, as SunCalc gives
+  // them for that day, so neighbouring days computed on their own agree.
+  const DAY_MS = 86400000;
+  const sunTimes = (days: number): { sunrise: Date; sunset: Date } =>
+    require('suncalc').getTimes(new Date(noonDate.getTime() + days * DAY_MS), latitude, longitude);
+  const night = (days: number): Night => ({ sunset: sunTimes(days).sunset, sunrise: sunTimes(days + 1).sunrise });
+  const elongation = (dt: Date) => {
+    const l = computeLongitudes(dt, ayanamsa);
+    return normalizeAngle(l.moonLon - l.sunLon);
+  };
 
   // Get sunrise/sunset first
   try {
@@ -543,19 +555,28 @@ export function calculateFullPanchang(
   // previous weekday while the vara said today.
   const dateStr = varaDateStr;
 
+  // Pradosh Vrat: Trayodashi in the evening's Pradosh Kaal (timings/pradosh.ts).
+  // Only an evening that starts in Dwadashi, Trayodashi or (after a Trayodashi
+  // that touched no Kaal) Chaturdashi can qualify, so the neighbouring evenings
+  // are computed on those days alone. `number` is paksha-relative, so both
+  // pakshas' Trayodashi count.
+  function pradoshToday(): { start: string; end: string } | null {
+    if (![12, 13, 14].includes((tithi2 ?? tithi).number)) return null;
+    try {
+      const w = pradoshWindow(elongation, [night(-1), night(0), night(1)]);
+      return w && { start: formatTimeHHMM(w.start, timezone), end: formatTimeHHMM(w.end, timezone) };
+    } catch {
+      return null; // no Pradosh row rather than no muhurats at all
+    }
+  }
+
   // Calculate auspicious muhurats and inauspicious kalams
   let auspiciousMuhurats: { name: string; startTime: string; endTime: string; description?: string }[] = [];
   let inauspiciousKalams: { name: string; startTime: string; endTime: string; description?: string }[] = [];
 
   if (sunriseStr && sunsetStr) {
     try {
-      // Pradosh Vrat follows the tithi that PREVAILS AT SUNSET, not the one at
-      // sunrise that the rest of the panchang reports — tithi2 is exactly that
-      // when the tithi changed during the day. `number` is paksha-relative
-      // (1–15), so 13 is Trayodashi in BOTH pakshas, which is right: Pradosh is
-      // observed twice a month.
-      const isPradoshDay = (tithi2 ?? tithi).number === 13;
-      auspiciousMuhurats = calculateMuhurats(sunriseStr, sunsetStr, dateStr, latitude, longitude, timezone, isPradoshDay);
+      auspiciousMuhurats = calculateMuhurats(sunriseStr, sunsetStr, dateStr, latitude, longitude, timezone, pradoshToday());
     } catch {
       // Timing calculation failed; return empty array
     }

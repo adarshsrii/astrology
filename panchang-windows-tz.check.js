@@ -17,7 +17,8 @@ const MACHINE_ZONES = ['UTC', 'Asia/Kolkata', 'Australia/Sydney', 'Pacific/Auckl
 const THIS_TZ = '--this-tz';
 const FINGERPRINT = 'fingerprint ';
 // December 2026, and 25 Mar to 7 Apr 2027: Lucknow's noon on 1 Apr is still
-// 31 Mar in Los Angeles, which is where the samvat's month rule changes.
+// 31 Mar in Los Angeles, and the samvat turns on 7 Apr (Chaitra Shukla
+// Pratipada), so a samvat or month read in the machine's zone shows up here.
 const FINGERPRINT_RANGES = [['2026-12-01', 31], ['2027-03-25', 14]];
 const FINGERPRINT_DAYS = FINGERPRINT_RANGES.reduce((n, [, days]) => n + days, 0);
 
@@ -119,7 +120,11 @@ const results = FINGERPRINT_RANGES.flatMap(([first, days]) => Array.from({ lengt
 // Mobile passes its local noon and reads the answer's local date back
 const pradosh = findNextPradosh(new Date(`${DATE}T12:00:00`), lucknow.lat, lucknow.lon, lucknow.tz);
 const pradoshDay = [pradosh.date.getFullYear(), pradosh.date.getMonth() + 1, pradosh.date.getDate()].join('-');
+// Drik (pradoshdates.html, Lucknow 2026): Soma Pradosh, Mon 21 Dec, 17:36-20:01;
+// Trayodashi begins 17:36, after sunset, which 2.3.7 missed for 5 Jan 2027.
+assert.equal(pradoshDay, '2026-12-21', `[TZ=${process.env.TZ}] next Pradosh in Lucknow from ${DATE}`);
+nearSpan('Lucknow Pradosh 2026-12-21', { start: pradosh.startTime, end: pradosh.endTime }, ['17:36', '20:01']);
 const fingerprint = createHash('sha256').update(JSON.stringify({ results, pradosh: { ...pradosh, date: pradoshDay } })).digest('hex');
 console.log(FINGERPRINT + fingerprint);
 
-console.log(`TZ=${process.env.TZ}: Lucknow ${DATE} sunrise, nakshatra, yoga and karana; Abhijit (Lucknow, Kathmandu, Sydney), Sydney Yamaganda and seven weekdays of Dur Muhurtam match Drik ✓`);
+console.log(`TZ=${process.env.TZ}: Lucknow ${DATE} sunrise, nakshatra, yoga and karana; next Pradosh 21 Dec; Abhijit (Lucknow, Kathmandu, Sydney), Sydney Yamaganda and seven weekdays of Dur Muhurtam match Drik ✓`);

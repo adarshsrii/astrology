@@ -47,13 +47,9 @@ function toHHMM(time: string): string {
  * @param lat     - latitude
  * @param lon     - longitude
  * @param tz      - IANA timezone
- * @param isPradoshDay - Trayodashi at SUNSET (either paksha). Optional, and
- *   defaults to false so every existing caller keeps its current output
- *   byte-for-byte.
+ * @param pradosh - the Pradosh Vrat window ("HH:mm") when this is the Pradosh
+ *   day (see timings/pradosh.ts). Optional, so a caller without one gets no row.
  */
-/** Length of the Pradosh Vrat window after sunset. 2 ghatis — see the note at
- *  its push site for why, and for the readings this does not follow. */
-const PRADOSH_MINUTES = 48;
 
 export function calculateMuhurats(
   sunrise: string,
@@ -62,7 +58,7 @@ export function calculateMuhurats(
   lat: number,
   lon: number,
   tz: string,
-  isPradoshDay = false,
+  pradosh: { start: string; end: string } | null = null,
 ): MuhuratEntry[] {
   const sunriseMin = parseTimeToMinutes(sunrise);
   const sunsetMin = parseTimeToMinutes(sunset);
@@ -167,23 +163,19 @@ export function calculateMuhurats(
   // muhurta — so it is offered on the day it is observed, and not presented as
   // something the shastras time to the minute.
   //
-  // ⚠⚠ THE WINDOW IS UNSETTLED AND NO SOURCE AGREES. Checked on the web
-  // 2026-09-20 after Saurabh asked, and I had to withdraw my own earlier claim
-  // that 48 min is "what Drik Panchang publishes" — DRIK PUBLISHES NO DURATION
-  // AT ALL. It says only "Pradosh Kaal which starts after Sunset" and prints
-  // the Trayodashi overlap. What the popular sources actually say:
-  //   drikpanchang.com  no duration given, just "starts after Sunset"
-  //   anytimeastro      1.5 h BEFORE sunset to 1 h after  (~2.5 h total)
-  //   others            45 min either side (~1.5 h), or 2 h 24 min from sunset
-  //   Prasna Marga      "just before and immediately after sunset" — no number
-  // 48 min (2 ghatis) is a defensible reading and is the narrowest, so it
-  // cannot swallow Godhuli or Sayahna Sandhya, which also key off sunset. It is
-  // NOT the consensus, because there is no consensus. One constant to change.
-  if (isPradoshDay) {
+  // THE WINDOW IS DRIK'S. Drik states no duration in words ("Pradosh Kaal
+  // which starts after Sunset"), and other sources disagree (anytimeastro 1.5 h
+  // before sunset to 1 h after; others 45 min either side). But the window Drik
+  // PRINTS for every Pradosh is Trayodashi's overlap with the first fifth of the
+  // night, which 2.3.7 and earlier cut to 48 min from sunset. That also chose
+  // the wrong day: Lucknow 21 Dec 2026, Trayodashi from 17:36 after a 17:18
+  // sunset, was dropped for 5 Jan 2027. Rule, day choice and the Drik
+  // comparison: timings/pradosh.ts.
+  if (pradosh) {
     muhurats.push({
       name: 'Pradosh Vrat',
-      startTime: minutesToHHMM(sunsetMin),
-      endTime: minutesToHHMM(sunsetMin + PRADOSH_MINUTES),
+      startTime: pradosh.start,
+      endTime: pradosh.end,
       description: 'Trayodashi twilight — the window for Pradosh Vrat worship of Shiva',
     });
   }
