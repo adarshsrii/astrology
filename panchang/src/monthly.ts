@@ -92,11 +92,11 @@ function isEkadashiVrat(at: (offset: number) => PanchangResult): boolean {
 function vratsOf(skies: Sky[]): Vrats {
   const [yesterday, today, tomorrow, after] = skies;
   const madh = [yesterday, today, tomorrow].map(madhyahna);
-  const kept = (index: number, windows: (Span | null)[]) => keptInWindow(elongationAt, index, windows);
+  const kept = (index: number, windows: (Span | null)[], earlier = false) => keptInWindow(elongationAt, { index, earlier }, windows);
   return {
     purnima: beginsBy(elongationAt, TITHI_INDEX.PURNIMA, madh),
-    amavasya: beginsBy(elongationAt, TITHI_INDEX.AMAVASYA, [yesterday, today].map(aparahna)),
-    chaturthi: kept(TITHI_INDEX.SHUKLA_CHATURTHI, madh)
+    amavasya: kept(TITHI_INDEX.AMAVASYA, [yesterday, today, tomorrow].map(aparahna), true),
+    chaturthi: kept(TITHI_INDEX.SHUKLA_CHATURTHI, madh, true)
       || kept(TITHI_INDEX.KRISHNA_CHATURTHI, [yesterday, today, tomorrow].map(moonrise)),
     shivaratri: kept(TITHI_INDEX.KRISHNA_CHATURDASHI, [nishita(yesterday, today), nishita(today, tomorrow), nishita(tomorrow, after)]),
     sankranti: isSankranti(skies),

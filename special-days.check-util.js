@@ -1,4 +1,5 @@
 // Shared by the special-day *.check.js files: the days the month view tags.
+const assert = require('node:assert/strict');
 const { calculateMonthlyPanchang } = require('./dist/panchang/src/monthly');
 
 const PLACES = {
@@ -8,10 +9,16 @@ const PLACES = {
 };
 const MONTHS = 12;
 
+// A year at a place takes seconds; several checks in one file reuse it.
+const cache = new Map();
+
 /** Every DailySummary of `months` (default the whole year) at `place`. */
 function yearDays(year, place, months = MONTHS) {
+  const key = `${place} ${year} ${months}`;
+  if (cache.has(key)) return cache.get(key);
   const days = [];
   for (let m = 1; m <= months; m++) days.push(...calculateMonthlyPanchang(year, m, ...PLACES[place]).days);
+  cache.set(key, days);
   return days;
 }
 
@@ -21,4 +28,14 @@ const tagged = (days, tag) => days.filter((d) => d.specialDays.includes(tag)).ma
 /** A Drik list written as whitespace-separated MM-DD. */
 const list = (text) => text.trim().split(/\s+/);
 
-module.exports = { yearDays, tagged, list };
+/** Assert each place's `year` days tagged `tag` are Drik's list, e.g. { KATHMANDU: [...], NEW_YORK: [...] }; returns the day count. */
+function assertDrikLists({ year, tag, lists }) {
+  let count = 0;
+  for (const [place, want] of Object.entries(lists)) {
+    assert.deepEqual(tagged(yearDays(year, place), tag), want, `${place} ${year} ${tag} vs Drik`);
+    count += want.length;
+  }
+  return count;
+}
+
+module.exports = { yearDays, tagged, list, assertDrikLists };

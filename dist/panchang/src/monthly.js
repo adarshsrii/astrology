@@ -79,11 +79,11 @@ function isEkadashiVrat(at) {
 function vratsOf(skies) {
     const [yesterday, today, tomorrow, after] = skies;
     const madh = [yesterday, today, tomorrow].map(vratDays_1.madhyahna);
-    const kept = (index, windows) => (0, vratDays_1.keptInWindow)(vratDays_1.elongationAt, index, windows);
+    const kept = (index, windows, earlier = false) => (0, vratDays_1.keptInWindow)(vratDays_1.elongationAt, { index, earlier }, windows);
     return {
         purnima: (0, vratDays_1.beginsBy)(vratDays_1.elongationAt, vratDays_1.TITHI_INDEX.PURNIMA, madh),
-        amavasya: (0, vratDays_1.beginsBy)(vratDays_1.elongationAt, vratDays_1.TITHI_INDEX.AMAVASYA, [yesterday, today].map(vratDays_1.aparahna)),
-        chaturthi: kept(vratDays_1.TITHI_INDEX.SHUKLA_CHATURTHI, madh)
+        amavasya: kept(vratDays_1.TITHI_INDEX.AMAVASYA, [yesterday, today, tomorrow].map(vratDays_1.aparahna), true),
+        chaturthi: kept(vratDays_1.TITHI_INDEX.SHUKLA_CHATURTHI, madh, true)
             || kept(vratDays_1.TITHI_INDEX.KRISHNA_CHATURTHI, [yesterday, today, tomorrow].map(vratDays_1.moonrise)),
         shivaratri: kept(vratDays_1.TITHI_INDEX.KRISHNA_CHATURDASHI, [(0, vratDays_1.nishita)(yesterday, today), (0, vratDays_1.nishita)(today, tomorrow), (0, vratDays_1.nishita)(tomorrow, after)]),
         sankranti: (0, vratDays_1.isSankranti)(skies),
