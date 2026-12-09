@@ -10,6 +10,7 @@ const constants_1 = require("./core/constants");
 const muhurat_1 = require("./timings/muhurat");
 const kalam_1 = require("./timings/kalam");
 const nakshatraKalam_1 = require("./timings/nakshatraKalam");
+const luxon_1 = require("luxon");
 const MOON_PHASES = [
     'New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
     'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent',
@@ -94,13 +95,24 @@ function formatTimeHHMM(date, timezone) {
         return '';
     return date.toLocaleTimeString('en-US', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false });
 }
+// 12:00 on `date` (YYYY-MM-DD) in the place's zone. An unknown zone keeps the
+// old machine-noon rather than an Invalid Date.
+function placeNoon(date, timezone) {
+    const noon = luxon_1.DateTime.fromISO(`${date}T12:00`, { zone: timezone });
+    return noon.isValid ? noon.toJSDate() : new Date(date + 'T12:00:00');
+}
 function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en') {
     // Use noon local time as an initial reference for sunrise/sunset calculation.
     // After computing sunrise, we re-compute planetary positions at sunrise
     // to match Drik Panchang convention (prevailing tithi/nakshatra at sunrise).
-    const noonDate = typeof date === 'string'
-        ? new Date(date + 'T12:00:00')
-        : date;
+    // Noon at the PLACE, not the machine: `new Date(date + 'T12:00:00')` was the
+    // phone's/server's noon, so a phone in Los Angeles showed Lucknow the next
+    // day's nakshatra, yoga and karana. A Date argument is kept as the instant
+    // the caller chose (the web passes the place's solar noon).
+    const noonDate = typeof date === 'string' ? placeNoon(date, timezone) : date;
+    // Use the date string to determine weekday (timezone-independent). A Date
+    // argument is read in UTC, which is deterministic but not the place's zone.
+    const varaDateStr = typeof date === 'string' ? date : noonDate.toISOString().split('T')[0];
     const location = { latitude, longitude, timezone };
     // ── Localized name tables ─────────────────────────────────────────────────
     // 'ne' gets its own slot-for-slot tables (see core/constants.ts). The
@@ -206,10 +218,16 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         const offsetHours = 12 - Number(localNoonParts); // machine noon vs local hour
         const localMidnight = new Date(noonDate.getTime() - (12 - offsetHours) * 3600000);
         const ev = moonRiseSet(localMidnight, latitude, longitude, 0);
-        if (ev.rise)
+        // One event found means the sweep ran, so a null beside it is a day with no
+        // moonrise (or moonset), not a failure: keeping SunCalc's value there showed
+        // the machine's day, e.g. Lucknow's 2 Dec 00:23 rise on 1 Dec on a UTC server.
+        // Both null is how moonRiseSet says "no swisseph", so SunCalc stays.
+        // ponytail: that SunCalc fallback still sweeps the machine's day; give it the
+        // place's midnight if a platform without swisseph topo ever ships.
+        if (ev.rise || ev.set) {
             moonrise = ev.rise;
-        if (ev.set)
             moonset = ev.set;
+        }
     }
     catch {
         // Keep the SunCalc values rather than showing nothing.
@@ -351,8 +369,10 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     //          Saka = Gregorian - 78 (after), -79 (before)
     //
     // Verified: 2026-04-06 → VS 2083, Saka 1948 (Chaitra, Shukla Paksha)
-    const gregYear = noonDate.getFullYear();
-    const gregMonth = noonDate.getMonth(); // 0 = Jan
+    // From the date string, not noonDate.getFullYear()/getMonth(): those read the
+    // machine's zone, which is the previous day (or year) west of the place.
+    const [gregYear, gregMonthNumber] = varaDateStr.split('-').map(Number);
+    const gregMonth = gregMonthNumber - 1; // 0 = Jan
     const sunInPisces = sunSign.number === 12;
     const isShukla = tithi.paksha === 'Shukla';
     let chaitraShuklaStarted;
@@ -441,8 +461,6 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     const L_MONTHS = isNe ? constants_1.LUNAR_MONTHS_NE : LUNAR_MONTHS_HI;
     const hinduMonth = localized ? L_MONTHS[amantaIndex] : LUNAR_MONTHS[amantaIndex];
     const hinduMonthAmanta = hinduMonth;
-    // Use the date string to determine weekday (timezone-independent)
-    const varaDateStr = typeof date === 'string' ? date : noonDate.toISOString().split('T')[0];
     const varaDate = new Date(varaDateStr + 'T12:00:00Z'); // Noon UTC — safe for any timezone
     const varaDay = varaDate.getUTCDay();
     const vara = {
@@ -623,11 +641,16 @@ function findNextPradosh(from, latitude, longitude, timezone, maxDays = 32) {
         return n;
     };
     const start = noon(from);
+    // `from` and the returned `date` are the caller's local noon (mobile reads the
+    // result with getDate()), so the day asked of the panchang is that LOCAL
+    // calendar day, passed as a string. Passing the Date read it as an instant,
+    // which in Los Angeles is already tomorrow in Lucknow.
+    const day = (d) => luxon_1.DateTime.fromJSDate(d).toISODate();
     const pradoshOn = (offset) => {
         if (offset < 0 || offset > maxDays)
             return null;
         const d = new Date(start.getTime() + offset * dayMs);
-        const p = calculateFullPanchang(d, latitude, longitude, timezone);
+        const p = calculateFullPanchang(day(d), latitude, longitude, timezone);
         const m = (p.auspiciousMuhurats || []).find((x) => x.name === 'Pradosh Vrat');
         return m ? { date: d, startTime: m.startTime, endTime: m.endTime, daysAhead: offset } : null;
     };
@@ -635,7 +658,7 @@ function findNextPradosh(from, latitude, longitude, timezone, maxDays = 32) {
     // Trayodashi is 13 in BOTH halves of the month — Pradosh comes round twice.
     let guess = 1;
     try {
-        const today = calculateFullPanchang(start, latitude, longitude, timezone);
+        const today = calculateFullPanchang(day(start), latitude, longitude, timezone);
         const list = Array.isArray(today.tithi) ? today.tithi : [today.tithi];
         const n = list[list.length - 1]?.number;
         if (typeof n === 'number' && n >= 1 && n <= 15)

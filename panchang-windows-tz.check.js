@@ -3,29 +3,43 @@
 // (lib/abhijeetMuhurt.js read sunrise in it, so a UTC server put Lucknow's Abhijit
 // at 17:08), Yamaganda is an eighth of the day (not 90 min) and a muhurta is a
 // fifteenth of it (not 48 min). Expected times are Drik Panchang's, ±1 min.
+// The whole panchang must not depend on it either: noon was the machine's, so a
+// phone in Los Angeles gave Lucknow the next day's nakshatra, yoga and karana.
+// Each child prints a fingerprint of a month of full results (and the next
+// Pradosh); the parent asserts every zone printed the same one.
 // With no argument it re-runs itself under each machine timezone below; TZ has
 // to be set before node starts, so it is passed to a child, not assigned here.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const MACHINE_ZONES = ['UTC', 'Asia/Kolkata', 'Australia/Sydney'];
+const MACHINE_ZONES = ['UTC', 'Asia/Kolkata', 'Australia/Sydney', 'Pacific/Auckland', 'America/Los_Angeles'];
 const THIS_TZ = '--this-tz';
+const FINGERPRINT = 'fingerprint ';
+const FINGERPRINT_DAYS = 31; // all of December 2026
 
 if (process.argv[2] !== THIS_TZ) {
-  for (const tz of MACHINE_ZONES) {
-    process.stdout.write(execFileSync(process.execPath, [__filename, THIS_TZ], { env: { ...process.env, TZ: tz } }));
-  }
+  const prints = MACHINE_ZONES.map((tz) => {
+    const out = execFileSync(process.execPath, [__filename, THIS_TZ], { env: { ...process.env, TZ: tz }, encoding: 'utf8' });
+    process.stdout.write(out.split('\n').filter((l) => !l.startsWith(FINGERPRINT)).join('\n'));
+    return out.split('\n').find((l) => l.startsWith(FINGERPRINT));
+  });
+  MACHINE_ZONES.forEach((tz, i) => assert.equal(prints[i], prints[0], `TZ=${tz} panchang differs from TZ=${MACHINE_ZONES[0]}`));
+  console.log(`${MACHINE_ZONES.length} machine zones: Lucknow ${FINGERPRINT_DAYS} days of full panchang and the next Pradosh are identical ✓`);
   process.exit(0);
 }
 
 const { calculateFullPanchang } = require('./index.rn.js');
+const { findNextPradosh } = require('./dist/panchang/src/panchang-v2');
 const calculateAbhijeetMuhurt = require('./lib/abhijeetMuhurt');
 const calculateYamaganda = require('./lib/yamghantKalam');
 const calculateDurMuhurtam = require('./lib/durMuhurtam');
 
 const TOLERANCE_MIN = 1;
 const MINUTES_PER_DAY = 1440;
-const DATE = '2026-12-09'; // a Wednesday
+// A Wednesday, so the Abhijit expectations are the 8th muhurta, which equals
+// Drik's Wednesday Dur Muhurtam (Drik itself shows no Abhijit on Wednesdays).
+const DATE = '2026-12-09';
 const PLACES = {
   Lucknow: { lat: 26.8467, lon: 80.9462, tz: 'Asia/Kolkata', abhijit: ['11:38', '12:20'] },
   Kathmandu: { lat: 27.7172, lon: 85.324, tz: 'Asia/Kathmandu', abhijit: ['11:36', '12:18'] },
@@ -87,4 +101,21 @@ for (const [date, want] of Object.entries(DRIK_DUR_LUCKNOW)) {
   });
 }
 
-console.log(`TZ=${process.env.TZ}: Abhijit (Lucknow, Kathmandu, Sydney), Sydney Yamaganda and seven weekdays of Dur Muhurtam match Drik ✓`);
+// Lucknow on DATE, as Drik and TZ=Asia/Kolkata give it (the first limb is the one at sunrise)
+const day = calculateFullPanchang(DATE, lucknow.lat, lucknow.lon, lucknow.tz);
+const atSunrise = { sunrise: day.sunrise, nakshatra: day.nakshatra[0].name, yoga: day.yoga[0].name, karana: day.karana[0].name };
+assert.deepEqual(atSunrise, { sunrise: '06:44', nakshatra: 'Jyeshtha', yoga: 'Dhriti', karana: 'Kimstughna' }, `[TZ=${process.env.TZ}] Lucknow ${DATE} at sunrise`);
+
+// Everything else (vara, samvat, moonrise, Varjyam, Amrit Kalam, ...) is compared
+// across zones by the parent, through this fingerprint.
+const results = Array.from({ length: FINGERPRINT_DAYS }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+  return calculateFullPanchang(d, lucknow.lat, lucknow.lon, lucknow.tz);
+});
+// Mobile passes its local noon and reads the answer's local date back
+const pradosh = findNextPradosh(new Date(`${DATE}T12:00:00`), lucknow.lat, lucknow.lon, lucknow.tz);
+const pradoshDay = [pradosh.date.getFullYear(), pradosh.date.getMonth() + 1, pradosh.date.getDate()].join('-');
+const fingerprint = createHash('sha256').update(JSON.stringify({ results, pradosh: { ...pradosh, date: pradoshDay } })).digest('hex');
+console.log(FINGERPRINT + fingerprint);
+
+console.log(`TZ=${process.env.TZ}: Lucknow ${DATE} sunrise, nakshatra, yoga and karana; Abhijit (Lucknow, Kathmandu, Sydney), Sydney Yamaganda and seven weekdays of Dur Muhurtam match Drik ✓`);
