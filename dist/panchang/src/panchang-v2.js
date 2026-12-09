@@ -11,6 +11,7 @@ const muhurat_1 = require("./timings/muhurat");
 const kalam_1 = require("./timings/kalam");
 const nakshatraKalam_1 = require("./timings/nakshatraKalam");
 const pradosh_1 = require("./timings/pradosh");
+const lunation_1 = require("./core/lunation");
 const luxon_1 = require("luxon");
 const MOON_PHASES = [
     'New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
@@ -370,10 +371,14 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     //   2. Moon transitions from Krishna Amavasya → Shukla Pratipada
     //
     // Timeline across a Gregorian year:
-    //   Jan–Feb  → Sun in Dhanu/Makara/Kumbha (9-11) → always BEFORE new year
-    //   March    → Sun in Kumbha or Meena (11-12)    → check paksha if Meena
-    //   April    → Sun in Meena or Mesha (12-1)      → new year has started
-    //   May–Dec  → Sun in Mesha–Dhanu (1-9)          → already past new year
+    //   Jan–Feb    → always BEFORE new year
+    //   March–April → the new year is the first Shukla Pratipada after the new
+    //                moon that falls with the Sun in Meena (it opens Chaitra)
+    //   May–Dec    → already past new year
+    // 2.3.7 decided March by today's Sun and paksha and called all of April the
+    // new year, so Lucknow 2027 read 2084 on 15-22 Mar (Phalguna Shukla, Sun
+    // already in Meena), 2083 on 23-31 Mar and 2084 again on 1-6 Apr, before
+    // Chaitra Shukla Pratipada on 7 Apr.
     //
     // Offsets: VS = Gregorian + 57 (after new year), +56 (before)
     //          Saka = Gregorian - 78 (after), -79 (before)
@@ -383,26 +388,33 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     // machine's zone, which is the previous day (or year) west of the place.
     const [gregYear, gregMonthNumber] = varaDateStr.split('-').map(Number);
     const gregMonth = gregMonthNumber - 1; // 0 = Jan
-    const sunInPisces = sunSign.number === 12;
-    const isShukla = tithi.paksha === 'Shukla';
     let chaitraShuklaStarted;
     if (gregMonth <= 1) {
         // January–February: Sun is in Sagittarius/Capricorn/Aquarius.
         // The next Chaitra hasn't come yet → old year.
         chaitraShuklaStarted = false;
     }
-    else if (gregMonth >= 3) {
-        // April–December: Chaitra Shukla always falls in March/April.
-        // By April we are certainly past it → new year.
+    else if (gregMonth >= 4) {
+        // May–December: Chaitra Shukla always falls in March/April → new year.
         chaitraShuklaStarted = true;
     }
     else {
-        // March: the transition month. Check astronomically.
-        //   Sun still in Aquarius (11) → Phalguna territory → old year
-        //   Sun in Pisces (12) + Krishna → Phalguna/Chaitra Krishna → old year
-        //   Sun in Pisces (12) + Shukla → Chaitra Shukla → new year!
-        //   Sun in Aries (1) → already past → new year
-        chaitraShuklaStarted = (sunInPisces && isShukla) || (sunSign.number >= 1 && sunSign.number <= 6);
+        // March–April: the Sun's sign at the new moon that opened this day's month
+        // names it: Meena (12) opens Chaitra, Mesha onwards later months (new year);
+        // Kumbha (11) or earlier, Phalguna or before (old year).
+        // ponytail: an Adhik Chaitra (two new moons in Meena) starts the year at the
+        // first; check against Drik when one comes round.
+        chaitraShuklaStarted = gregMonth >= 3;
+        try {
+            if (sunrise) {
+                const opener = (0, lunation_1.monthNewMoon)(elongation, sunrise, sunTimes(1).sunrise);
+                const openerSign = (0, rashi_1.calculateRashi)(computeLongitudes(opener, ayanamsa).sunLon).number;
+                chaitraShuklaStarted = openerSign === 12 || openerSign <= 6;
+            }
+        }
+        catch {
+            // Keep the month guess rather than fail the whole panchang.
+        }
     }
     const vikramSamvat = chaitraShuklaStarted ? gregYear + 57 : gregYear + 56;
     const shakaSamvat = chaitraShuklaStarted ? gregYear - 78 : gregYear - 79;
