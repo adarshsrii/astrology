@@ -47,7 +47,9 @@ export function calculateMonthlyPanchang(
     if (isPurnima) specialDays.push('Purnima');
     if (isAmavasya) specialDays.push('Amavasya');
     if (isEkadashi) specialDays.push('Ekadashi');
-    if (tithiNumber === 13) specialDays.push('Pradosh');
+    // The day's own Pradosh Vrat row (timings/pradosh.ts), not Trayodashi at
+    // sunrise: Lucknow's Pradosh on 21 Dec 2026 is a Dwadashi morning.
+    if ((panchang.auspiciousMuhurats || []).some((m) => m.name === 'Pradosh Vrat')) specialDays.push('Pradosh');
     if (tithiNumber === 4) specialDays.push('Chaturthi');
     if (tithiNumber === 14 && paksha === 'Krishna') specialDays.push('Shivaratri');
 

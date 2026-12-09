@@ -77,6 +77,12 @@ for (const { place, days: table } of DRIK) {
   }
 }
 
+// The month view (web calendar) tags the same days, not Trayodashi at sunrise
+const { calculateMonthlyPanchang } = require('./dist/panchang/src/monthly');
+const monthTags = calculateMonthlyPanchang(2026, 12, ...DRIK[0].place).days
+  .filter((d) => d.specialDays.includes('Pradosh')).map((d) => d.date);
+assert.deepEqual(monthTags, ['2026-12-06', '2026-12-21'], `Lucknow Dec 2026 month view tags Pradosh on ${monthTags}`);
+
 // 3 ── the window: inside the evening, never before sunset.
 for (const { d, pk } of pradoshDays) {
   const p = run(d);
