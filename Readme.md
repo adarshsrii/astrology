@@ -1042,7 +1042,9 @@ Fixed:
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) — see [LICENSE](LICENSE).
+
+This package uses the [Swiss Ephemeris](https://www.astro.com/swisseph/) through the `swisseph` addon, which is copyleft licensed, so the package as a whole is AGPL. Versions up to 2.3.11 were labelled MIT by mistake; please use 2.3.12 or later.
 
 ## Acknowledgments
 
