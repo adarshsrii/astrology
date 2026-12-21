@@ -976,6 +976,13 @@ Jest always maps `swisseph` to `__mocks__/swisseph.js` (see `jest.config.js`), s
 
 ## Changelog
 
+### 2.3.13 — 2026-12-21
+
+Two birth-chart corrections, both user-visible:
+
+- **D30 Trimsamsa ([#2](https://github.com/adarshsrii/astrology/issues/2)).** In odd signs the last portion, 25°–30°, is Venus's odd sign, Libra, as BPHS Ch. 6 has it; it came out as Taurus. Even signs were already right.
+- **Vimshottari, the first mahadasha ([#3](https://github.com/adarshsrii/astrology/issues/3)).** It began before birth, by the share of the nakshatra the Moon had crossed. Its antardashas, and the levels below them, now divide the *full* mahadasha from that start, and those that ended before the birth instant are left out. Before, all nine were squeezed into the balance at birth, so the antardasha running at birth was usually wrong. The first mahadasha now lists 1 to 9 antardashas; the first one's `startDate` can fall before birth, its true start, and the antardashas' `durationDays` add up to the full mahadasha, not the balance. No period is active for a birth in the future. Later mahadashas are unchanged.
+
 ### 2.3.3
 
 Three corrections, all of them user-visible:
@@ -1044,7 +1051,7 @@ Fixed:
 
 GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) — see [LICENSE](LICENSE).
 
-This package uses the [Swiss Ephemeris](https://www.astro.com/swisseph/) through the `swisseph` addon, which is copyleft licensed, so the package as a whole is AGPL. Versions up to 2.3.11 were labelled MIT by mistake; please use 2.3.12 or later.
+This package uses the [Swiss Ephemeris](https://www.astro.com/swisseph/) through the `swisseph` addon, which is copyleft licensed, so the package as a whole is AGPL. Versions up to 2.3.11 were labelled MIT by mistake; please use 2.3.13 or later.
 
 ## Acknowledgments
 

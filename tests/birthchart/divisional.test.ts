@@ -200,6 +200,21 @@ describe('D30 (Trimsamsa)', () => {
     ], 1, 5);
     expect(chart.planets[0].vargaSignNumber).toBe(10); // Capricorn
   });
+
+  // Issue #2: BPHS Ch. 6 gives Venus's ODD sign (Libra) in odd signs, not Taurus.
+  test.each([1, 3, 5, 7, 9, 11])('odd sign %i, 25-30° → Libra (Venus)', (sign) => {
+    const chart = calculateDivisionalChart(30, [
+      { name: 'Mars', signNumber: sign, degreeInSign: 27 },
+    ], 1, 5);
+    expect(chart.planets[0].vargaSignNumber).toBe(7); // Libra
+  });
+
+  test('Mars at sidereal 206.386342° (Libra 26°23′) → D30 Libra', () => {
+    const chart = calculateDivisionalChart(30, [
+      { name: 'Mars', signNumber: 7, degreeInSign: 206.386342 - 180 },
+    ], 1, 5);
+    expect(chart.planets[0].vargaSignNumber).toBe(7);
+  });
 });
 
 // ── All 16 charts return correct number of planets ──────────────────────────
@@ -297,5 +312,18 @@ describe('Edge cases', () => {
       { name: 'Sun', signNumber: 12, degreeInSign: 5 },
     ], 12, 5);
     expect(chart.planets[0].vargaSignNumber).toBe(2); // Taurus
+  });
+});
+
+// BPHS Ch. 6 Trimsamsa, every portion, each boundary degree in the NEXT portion.
+describe('D30 (Trimsamsa) full table', () => {
+  const ODD = 1;
+  const EVEN = 2;
+  test.each([
+    [ODD, 0, 1], [ODD, 5, 11], [ODD, 9.99, 11], [ODD, 10, 9], [ODD, 18, 3], [ODD, 24.99, 3], [ODD, 25, 7], [ODD, 29.99, 7],
+    [EVEN, 0, 2], [EVEN, 5, 6], [EVEN, 12, 12], [EVEN, 19.99, 12], [EVEN, 20, 10], [EVEN, 25, 8], [EVEN, 29.99, 8],
+  ])('sign %i at %f° → sign %i', (sign, degree, expected) => {
+    const chart = calculateDivisionalChart(30, [{ name: 'Sun', signNumber: sign, degreeInSign: degree }], 1, 5);
+    expect(chart.planets[0].vargaSignNumber).toBe(expected);
   });
 });

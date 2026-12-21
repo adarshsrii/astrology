@@ -97,6 +97,14 @@ function yearsToComponents(totalYears: number): { years: number; months: number;
 
 // ── Sub-period Generator ────────────────────────────────────────────────────────
 
+/** Times that decide which periods exist and which is running. */
+interface DashaClock {
+  /** Current time, for isActive. */
+  nowMs: number;
+  /** Birth instant: periods that ended by then had elapsed; none is active before it. */
+  birthMs: number;
+}
+
 /**
  * Recursively generate dasha sub-periods.
  * @param startLord - The lord of the parent period (sub-sequence starts here)
@@ -104,7 +112,7 @@ function yearsToComponents(totalYears: number): { years: number; months: number;
  * @param parentStartDate - Start date of the parent period
  * @param level - Current depth level (2=Antar, 3=Pratyantar, etc.)
  * @param maxDepth - Maximum depth to generate
- * @param nowMs - Current time in ms for isActive detection
+ * @param clock - now and birth, for isActive and for dropping elapsed periods
  */
 function generateSubPeriods(
   startLord: string,
@@ -112,7 +120,7 @@ function generateSubPeriods(
   parentStartDate: Date,
   level: number,
   maxDepth: number,
-  nowMs: number,
+  clock: DashaClock,
 ): DashaPeriod[] {
   if (level > maxDepth) return [];
 
@@ -123,33 +131,61 @@ function generateSubPeriods(
   for (const planet of sequence) {
     const durationDays = (parentDurationDays * DASHA_YEARS[planet]) / TOTAL_DASHA_YEARS;
     const endDate = addDays(cursor, durationDays);
-    const startMs = cursor.getTime();
-    const endMs = endDate.getTime();
-    const active = isDateInRange(nowMs, startMs, endMs);
-
-    const period: DashaPeriod = {
-      planet,
-      level,
-      levelName: LEVEL_NAMES[level],
-      startDate: toISODate(cursor),
-      endDate: toISODate(endDate),
-      durationDays: Math.round(durationDays * 100) / 100,
-      isActive: active,
-    };
-
-    // Only recurse into active periods or all periods if depth allows
-    // For performance, only generate deeper sub-periods for the active branch
-    if (level < maxDepth && active) {
-      period.subPeriods = generateSubPeriods(
-        planet, durationDays, cursor, level + 1, maxDepth, nowMs,
-      );
+    if (endDate.getTime() > clock.birthMs) {
+      periods.push(subPeriod({ planet, level, maxDepth, durationDays, start: cursor, end: endDate, clock }));
     }
-
-    periods.push(period);
     cursor = endDate;
   }
 
   return periods;
+}
+
+interface SubPeriodInput {
+  planet: string;
+  level: number;
+  maxDepth: number;
+  durationDays: number;
+  start: Date;
+  end: Date;
+  clock: DashaClock;
+}
+
+/** One period; deeper levels only on the active branch, for performance. */
+function subPeriod(s: SubPeriodInput): DashaPeriod {
+  const runsFrom = Math.max(s.start.getTime(), s.clock.birthMs);
+  const active = isDateInRange(s.clock.nowMs, runsFrom, s.end.getTime());
+  const period: DashaPeriod = {
+    planet: s.planet,
+    level: s.level,
+    levelName: LEVEL_NAMES[s.level],
+    startDate: toISODate(s.start),
+    endDate: toISODate(s.end),
+    durationDays: Math.round(s.durationDays * 100) / 100,
+    isActive: active,
+  };
+  if (s.level < s.maxDepth && active) {
+    period.subPeriods = generateSubPeriods(s.planet, s.durationDays, s.start, s.level + 1, s.maxDepth, s.clock);
+  }
+  return period;
+}
+
+interface FirstMahaInput {
+  planet: string;
+  elapsedDays: number;
+  depth: number;
+  clock: DashaClock;
+}
+
+/**
+ * The first maha dasha began `elapsedDays` before birth (the share of the
+ * nakshatra the Moon had already crossed). Per BPHS its sub-periods divide the
+ * FULL maha dasha from that start, not the balance from birth; the ones that
+ * ended before birth had elapsed, and generateSubPeriods leaves them out.
+ */
+function firstMahaSubPeriods(f: FirstMahaInput): DashaPeriod[] {
+  const fullDays = DASHA_YEARS[f.planet] * DAYS_PER_YEAR;
+  const virtualStart = addDays(new Date(f.clock.birthMs), -f.elapsedDays);
+  return generateSubPeriods(f.planet, fullDays, virtualStart, 2, f.depth, f.clock);
 }
 
 // ── Main Calculator ─────────────────────────────────────────────────────────────
@@ -184,11 +220,13 @@ export function calculateVimshottariDasha(
   const proportionRemaining = 1 - proportionElapsed;
   const balanceYears = DASHA_YEARS[startLord] * proportionRemaining;
   const balanceDays = balanceYears * DAYS_PER_YEAR;
+  const balanceElapsedDays = DASHA_YEARS[startLord] * proportionElapsed * DAYS_PER_YEAR;
 
   // ── Step 2: Generate Maha Dasha sequence ────────────────────────────────────
   const sequence = getSequenceFrom(startLord);
   const now = new Date();
   const nowMs = now.getTime();
+  const clock: DashaClock = { nowMs, birthMs: birthDate.getTime() };
   const mahaDashas: DashaPeriod[] = [];
   let cursor = new Date(birthDate.getTime());
 
@@ -216,17 +254,11 @@ export function calculateVimshottariDasha(
 
     // Generate sub-periods (Antar and deeper)
     if (maxDepth >= 2) {
-      if (active) {
-        // Full sub-period tree for active maha dasha
-        maha.subPeriods = generateSubPeriods(
-          planet, durationDays, cursor, 2, maxDepth, nowMs,
-        );
-      } else {
-        // Only Antar level for inactive maha dashas (no deep recursion)
-        maha.subPeriods = generateSubPeriods(
-          planet, durationDays, cursor, 2, 2, nowMs,
-        );
-      }
+      // Full tree for the active maha dasha, only the Antar level for the rest
+      const subDepth = active ? maxDepth : 2;
+      maha.subPeriods = i === 0
+        ? firstMahaSubPeriods({ planet, elapsedDays: balanceElapsedDays, depth: subDepth, clock })
+        : generateSubPeriods(planet, durationDays, cursor, 2, subDepth, clock);
     }
 
     mahaDashas.push(maha);

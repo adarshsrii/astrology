@@ -246,7 +246,7 @@ function calcD27(sign: number, deg: number): { vargaSign: number; vargaDeg: numb
 /**
  * D30 (Trimsamsa): Irregular division (not equal parts).
  * Odd signs: 0-5 Mars(Aries/1), 5-10 Saturn(Aquarius/11), 10-18 Jupiter(Sagittarius/9),
- *            18-25 Mercury(Gemini/3), 25-30 Venus(Taurus/2)
+ *            18-25 Mercury(Gemini/3), 25-30 Venus(Libra/7)
  * Even signs: 0-5 Venus(Taurus/2), 5-12 Mercury(Virgo/6), 12-20 Jupiter(Pisces/12),
  *             20-25 Saturn(Capricorn/10), 25-30 Mars(Scorpio/8)
  */
@@ -256,7 +256,7 @@ function calcD30(sign: number, deg: number): { vargaSign: number; vargaDeg: numb
     if (deg < 10) return { vargaSign: 11, vargaDeg: deg - 5 };
     if (deg < 18) return { vargaSign: 9,  vargaDeg: deg - 10 };
     if (deg < 25) return { vargaSign: 3,  vargaDeg: deg - 18 };
-    return { vargaSign: 2, vargaDeg: deg - 25 };
+    return { vargaSign: 7, vargaDeg: deg - 25 }; // Venus's odd sign (BPHS Ch. 6)
   } else {
     if (deg < 5)  return { vargaSign: 2,  vargaDeg: deg };
     if (deg < 12) return { vargaSign: 6,  vargaDeg: deg - 5 };

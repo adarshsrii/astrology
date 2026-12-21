@@ -249,3 +249,71 @@ describe('Vimshottari Dasha', () => {
     expect(result.currentDasha).toBeDefined();
   });
 });
+
+// Issue #3: the first mahadasha began before birth. Its antardashas divide the
+// FULL mahadasha from that virtual start; those that ended before birth are gone.
+describe('Vimshottari: first mahadasha started before birth', () => {
+  const birth = new Date('1869-10-02T02:33:26Z');
+  const moonInNakshatra = 117.964794 % (360 / 27); // Ashlesha, 11.2981°
+  const result = calculateVimshottariDasha(birth, 'Ashlesha', moonInNakshatra, 3);
+  const first = result.mahaDashas[0];
+  const antars = first.subPeriods!;
+  const DAY_MS = 86400000;
+
+  test('Mercury-Saturn is the antardasha running at birth, and the only one left', () => {
+    expect(first.planet).toBe('Mercury');
+    expect(antars.map((a) => a.planet)).toEqual(['Saturn']);
+    expect(Date.parse(antars[0].startDate)).toBeLessThanOrEqual(birth.getTime());
+    expect(antars[0].startDate).toBe('1869-08-27');
+  });
+
+  test('the running antardasha ends with the mahadasha', () => {
+    expect(antars[0].endDate).toBe(first.endDate);
+    expect(first.endDate).toBe('1872-05-06');
+  });
+
+  test('pratyantardashas that ended before birth are dropped too', () => {
+    // Pratyantars exist only on today's active branch, so: born 10 days ago,
+    // Moon halfway through Bharani → 10 of Venus's 20 years elapsed → the Rahu
+    // antardasha (years 7.17–10.17 of the maha) runs at birth and today.
+    const recent = new Date(Date.now() - 10 * DAY_MS);
+    const halfway = (360 / 27) / 2;
+    const r = calculateVimshottariDasha(recent, 'Bharani', halfway, 3);
+    const running = r.mahaDashas[0].subPeriods![0];
+    expect(running.planet).toBe('Rahu');
+    expect(running.subPeriods!.length).toBeGreaterThan(0);
+    const birthDay = recent.toISOString().slice(0, 10);
+    for (const p of running.subPeriods!) expect(p.endDate >= birthDay).toBe(true);
+    expect(running.subPeriods![0].startDate <= birthDay).toBe(true);
+  });
+
+  test('Moon at the very start of the nakshatra keeps all nine antardashas', () => {
+    const full = calculateVimshottariDasha(birth, 'Ashlesha', 0, 2);
+    expect(full.mahaDashas[0].subPeriods!.map((a) => a.planet)).toEqual(
+      ['Mercury', 'Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu', 'Jupiter', 'Saturn'],
+    );
+    expect(full.mahaDashas[0].subPeriods![0].startDate).toBe(full.mahaDashas[0].startDate);
+  });
+});
+
+describe('Vimshottari: elapsed periods are cut at the birth instant, not the birth day', () => {
+  const DAY_MS = 86400000;
+  const HOUR_DAYS = 1 / 24;
+  const NAK = 360 / 27;
+  const VENUS_DAYS = 20 * 365.25;
+  const VENUS_ANTAR_DAYS = (20 * 20 / 120) * 365.25;
+
+  test('a Venus antardasha that ended an hour before birth is not listed', () => {
+    const birth = new Date('2000-06-15T12:00:00Z');
+    const elapsedDays = VENUS_ANTAR_DAYS + HOUR_DAYS;
+    const r = calculateVimshottariDasha(birth, 'Bharani', (elapsedDays / VENUS_DAYS) * NAK, 2);
+    expect(r.mahaDashas[0].subPeriods![0].planet).toBe('Sun');
+  });
+
+  test('a birth in the future has no active period at any level', () => {
+    const future = new Date(Date.now() + 30 * DAY_MS);
+    const r = calculateVimshottariDasha(future, 'Bharani', NAK / 2, 3);
+    const anyActive = (ps: any[] = []): boolean => ps.some((p) => p.isActive || anyActive(p.subPeriods));
+    expect(anyActive(r.mahaDashas)).toBe(false);
+  });
+});
