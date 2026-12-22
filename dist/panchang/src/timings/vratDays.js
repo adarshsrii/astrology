@@ -26,14 +26,17 @@ const elongationAt = (dt) => {
     return (0, index_1.normalizeAngle)(l.moonLon - l.sunLon);
 };
 exports.elongationAt = elongationAt;
-/** The panchang's own sunrise, sunset and moonrise as instants, so the vrat days use the times the day shows. */
+/** The panchang's own sunrise and sunset as shown, and its exact moonrise, as instants for the vrat days. */
 function skyOf(p, timezone) {
     const midnight = luxon_1.DateTime.fromISO(p.date, { zone: timezone });
     if (!midnight.isValid)
         throw new RangeError(`vrat days: no local midnight for ${p.date} in ${timezone}`);
     // Some ICU builds write the hour after midnight as 24.
     const at = (hhmm) => (hhmm ? luxon_1.DateTime.fromISO(`${p.date}T${hhmm.replace(/^24/, '00')}`, { zone: timezone }).toJSDate() : null);
-    return { midnight: midnight.toJSDate(), sunrise: at(p.sunrise), sunset: at(p.sunset), moonrise: at(p.moonrise) };
+    // The exact moonrise, not the displayed minute: Sankashti turns on seconds.
+    // A day made before 3.0.0 (an app cache) has only the minute; use that, as 2.3.13 did.
+    const moonrise = p.moonriseAt ? new Date(p.moonriseAt) : at(p.moonrise);
+    return { midnight: midnight.toJSDate(), sunrise: at(p.sunrise), sunset: at(p.sunset), moonrise };
 }
 exports.skyOf = skyOf;
 /** Part `n` (1-based) of `parts` equal parts from `from` to `to`. */
@@ -116,13 +119,13 @@ function beginsBy(elong, index, [yesterday, today]) {
     return (0, index_1.normalizeAngle)(elong(today.end) - start) < (0, index_1.normalizeAngle)(elong(today.end) - elong(yesterday.end));
 }
 exports.beginsBy = beginsBy;
-// Drik's Sun enters each sign 21" of arc (8-9.5 min) after Swiss Ephemeris
+// Drik's Sun enters each sign 21" of arc (8-9.5 min) after our
 // Lahiri: fitted to Drik's 12 Kathmandu 2026 Sankranti moments (Dhanu 10:44 AM
 // on 16 Dec, not 10:36), and checked by the astrology review against Drik's
 // Kathmandu moments of 2022, 2026, 2027 and 2031: mean 20.8-21.1", error at
-// most 0.8 min. Drik's own pages put its ayanamsa 24.2" above SE Lahiri, less
+// most 0.8 min. Drik's own pages put its ayanamsa 24.2" above our Lahiri, less
 // about a minute its 2026 positions run ahead. ponytail: Sankranti only; the panchang's sunSign and the lunar
-// month's sign still use plain SE Lahiri, so they can differ within ~9 min of
+// month's sign still use plain Lahiri, so they can differ within ~9 min of
 // an ingress. Move it into lahiriAyanamsa once the Moon side is understood.
 const ARCSEC_PER_DEGREE = 3600;
 const DRIK_SUN_LAG_DEGREES = 21 / ARCSEC_PER_DEGREE;

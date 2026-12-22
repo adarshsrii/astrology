@@ -1,65 +1,33 @@
 import { normalizeAngle } from '../utils/index';
+import { julianDayUT, tropicalLongitude } from './astro';
+import { ayanamsaDeg } from './ayanamsa';
 
 export interface Longitudes { sunLon: number; moonLon: number }
 
-const UNIX_EPOCH_JD = 2440587.5;
-const J2000_JD = 2451545.0;
-const DAY_MS = 86400000;
-const DAYS_PER_CENTURY = 36525;
-const RAD = Math.PI / 180;
-// Lahiri for 2026, when even the ayanamsa needs the missing Swiss Ephemeris.
-const DEFAULT_AYANAMSA = 24.17;
-
-/** Tropical longitudes from the Swiss Ephemeris; throws where swisseph is missing. */
-function swissLongitudes(dt: Date): Longitudes {
-  const { Ephemeris } = require('./ephemeris');
-  const eph = new Ephemeris();
-  return { sunLon: eph.calculatePosition(dt, 'Sun').longitude, moonLon: eph.calculatePosition(dt, 'Moon').longitude };
+/** Sidereal Sun and Moon longitudes at `dt` for ayanamsa `ayan`. */
+export function computeLongitudes(dt: Date, ayan: number): Longitudes {
+  const jd = julianDayUT(dt);
+  return {
+    sunLon: normalizeAngle(tropicalLongitude(jd, 'Sun') - ayan),
+    moonLon: normalizeAngle(tropicalLongitude(jd, 'Moon') - ayan),
+  };
 }
 
-/** Tropical longitudes, Jean Meeus low precision. */
-function meeusLongitudes(dt: Date): Longitudes {
-  const T = (dt.getTime() / DAY_MS + UNIX_EPOCH_JD - J2000_JD) / DAYS_PER_CENTURY;
-  const L0 = normalizeAngle(280.46646 + 36000.76983 * T);
-  const Mrad = normalizeAngle(357.52911 + 35999.05029 * T) * RAD;
-  const C = (1.914602 - 0.004817 * T) * Math.sin(Mrad) + 0.019993 * Math.sin(2 * Mrad) + 0.000289 * Math.sin(3 * Mrad);
-  const Lm = normalizeAngle(218.3165 + 481267.8813 * T);
-  const MmRad = normalizeAngle(134.9634 + 477198.8676 * T) * RAD;
-  const FRad = normalizeAngle(93.2721 + 483202.0175 * T) * RAD;
-  const moonCorr = 6.289 * Math.sin(MmRad)
-                 - 1.274 * Math.sin(MmRad - 2 * FRad)
-                 + 0.658 * Math.sin(2 * FRad)
-                 - 0.186 * Math.sin(Mrad)
-                 - 0.114 * Math.sin(2 * FRad)
-                 + 0.059 * Math.sin(2 * MmRad)
-                 - 0.057 * Math.sin(MmRad - 2 * FRad + Mrad)
-                 + 0.053 * Math.sin(MmRad + 2 * FRad)
-                 + 0.046 * Math.sin(2 * FRad - Mrad)
-                 + 0.041 * Math.sin(MmRad - Mrad);
-  return { sunLon: normalizeAngle(L0 + C), moonLon: normalizeAngle(Lm + moonCorr) };
+/** Lahiri ayanamsa at `dt`. */
+export function lahiriAyanamsa(dt: Date): number {
+  return ayanamsaDeg(julianDayUT(dt), 'lahiri');
 }
 
 /**
- * Sidereal Sun and Moon longitudes at `dt` for ayanamsa `ayan`. Falls back to
- * Meeus where the Swiss Ephemeris cannot load (a React Native build without the
- * bridge), so a panchang still renders there, a little less precisely.
+ * Drik Panchang's Lahiri, for the daily panchang: 24.29" above ours (and
+ * 2.3.13's), on all 15 of Drik's dated pages for 2026-27 to within 0.02", and
+ * the same definition drifts under 0.05" from 1900 to 2100. With it nakshatra
+ * and yoga times match Drik's pages (drik.check.js); charts, dasha and gochar
+ * keep plain Lahiri so dasha dates stay within a day of 2.3.13 (owner,
+ * 2026-12-22). Vrat Sankranti keeps its own fit to Drik's moments (vratDays.ts).
  */
-export function computeLongitudes(dt: Date, ayan: number): Longitudes {
-  let tropical: Longitudes;
-  try {
-    tropical = swissLongitudes(dt);
-  } catch {
-    tropical = meeusLongitudes(dt);
-  }
-  return { sunLon: normalizeAngle(tropical.sunLon - ayan), moonLon: normalizeAngle(tropical.moonLon - ayan) };
-}
+const DRIK_LAHIRI_OFFSET_DEG = 24.29 / 3600;
 
-/** Lahiri ayanamsa at `dt`, or the 2026 value where the Swiss Ephemeris cannot load. */
-export function lahiriAyanamsa(dt: Date): number {
-  try {
-    const { Ephemeris } = require('./ephemeris');
-    return new Ephemeris().calculate_lahiri_ayanamsa(dt);
-  } catch {
-    return DEFAULT_AYANAMSA;
-  }
+export function panchangAyanamsa(dt: Date): number {
+  return lahiriAyanamsa(dt) + DRIK_LAHIRI_OFFSET_DEG;
 }

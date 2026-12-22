@@ -119,10 +119,3 @@ export const DIGNITY_SYMBOLS: Record<string, string> = {
   peak_debilitated: '(D-)',     // peak debilitation
 };
 
-// ── Swiss Ephemeris house system codes ───────────────────────────────────────
-
-export const HOUSE_SYSTEM_CODES: Record<string, string> = {
-  whole_sign: 'W',
-  equal:      'E',
-  placidus:   'P',
-};

@@ -1,128 +1,47 @@
 "use strict";
-/**
- * Muhurat (auspicious timing) calculations for Panchang v2.
- * Wraps existing lib/ functions and adds computed muhurats.
- */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calculateMuhurats = void 0;
 /**
- * Parse "HH:mm" or "HH:mm:ss" into total minutes from midnight.
+ * Muhurat (auspicious timing) calculations for Panchang v2.
  */
-function parseTimeToMinutes(time) {
-    const parts = time.split(':').map(Number);
-    return parts[0] * 60 + parts[1];
-}
+const clock_1 = require("./clock");
+const MINUTES_PER_DAY = 1440;
+const MUHURTAS_PER_HALF = 15;
+const WEDNESDAY = 3;
+/** A row whose bounds are minutes from the day's midnight, printed at the nearest minute. */
+const row = (name, start, end, description) => ({ name, startTime: (0, clock_1.formatClock)(start), endTime: (0, clock_1.formatClock)(end), description });
+/** Muhurta n (1-15) of a half-day that starts at `from` with muhurtas `length` long. */
+const nthMuhurta = (from, n, length) => [from + (n - 1) * length, from + n * length];
 /**
- * Convert total minutes from midnight to "HH:mm" string.
- * Handles wrap-around past midnight (mod 1440).
- */
-function minutesToHHMM(minutes) {
-    let m = Math.round(minutes) % 1440;
-    if (m < 0)
-        m += 1440;
-    const h = Math.floor(m / 60);
-    const min = m % 60;
-    return `${h.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}`;
-}
-/**
- * Strip seconds from "HH:mm:ss" -> "HH:mm", or return as-is if already "HH:mm".
- */
-function toHHMM(time) {
-    const parts = time.split(':');
-    return `${parts[0]}:${parts[1]}`;
-}
-/**
- * Calculate all auspicious muhurats for a given date.
+ * The day's auspicious muhurtas. Each is a fifteenth of the day or the night
+ * (48 min only on a 12-hour day), as Drik Panchang times them (owner, 2026-12-22).
  *
- * @param sunrise - "HH:mm" format
- * @param sunset  - "HH:mm" format
- * @param date    - "yyyy-MM-dd" format
- * @param lat     - latitude
- * @param lon     - longitude
- * @param tz      - IANA timezone
  * @param pradosh - the Pradosh Vrat window ("HH:mm") when this is the Pradosh
  *   day (see timings/pradosh.ts). Optional, so a caller without one gets no row.
  */
-function calculateMuhurats(sunrise, sunset, date, lat, lon, tz, pradosh = null) {
-    const sunriseMin = parseTimeToMinutes(sunrise);
-    const sunsetMin = parseTimeToMinutes(sunset);
-    const dayDuration = sunsetMin - sunriseMin; // minutes of daytime
-    const muhurtaDuration = dayDuration / 15; // one daytime muhurta
-    // Night duration (sunset to next sunrise, approximated as 24h - dayDuration)
-    const nightDuration = 1440 - dayDuration;
+function calculateMuhurats(day, pradosh = null) {
+    const rise = (0, clock_1.parseClock)(day.sunrise);
+    const setSameDay = (0, clock_1.parseClock)(day.sunset);
+    const set = setSameDay > rise ? setSameDay : setSameDay + MINUTES_PER_DAY; // past midnight (Reykjavik, June)
+    const dayMuhurta = (set - rise) / MUHURTAS_PER_HALF;
+    const nightBefore = (day.nightBefore ?? MINUTES_PER_DAY - (set - rise)) / MUHURTAS_PER_HALF;
+    const nightAfter = (day.nightAfter ?? MINUTES_PER_DAY - (set - rise)) / MUHURTAS_PER_HALF;
     const muhurats = [];
-    // 1. Brahma Muhurta — 2 muhurtas before sunrise (1h 36min before, lasts 48 min)
-    const brahmaStart = sunriseMin - (muhurtaDuration * 2);
-    const brahmaEnd = sunriseMin - muhurtaDuration;
-    muhurats.push({
-        name: 'Brahma Muhurta',
-        startTime: minutesToHHMM(brahmaStart),
-        endTime: minutesToHHMM(brahmaEnd),
-        description: 'Most auspicious time for meditation & spiritual practice, 2 muhurtas before sunrise',
-    });
-    // 2. Pratah Sandhya — from ~1h12m (1.5 muhurtas) before sunrise to sunrise
-    // Drik Panchang uses: start = sunrise - (nightMuhurta * 1.5), end = sunrise
-    const nightMuhurta = nightDuration / 15;
-    const pratahStart = sunriseMin - (nightMuhurta * 1.5);
-    muhurats.push({
-        name: 'Pratah Sandhya',
-        startTime: minutesToHHMM(pratahStart),
-        endTime: minutesToHHMM(sunriseMin),
-        description: 'Morning twilight period, ideal for Sandhyavandanam',
-    });
-    // 3. Abhijit Muhurat — use existing lib function
-    try {
-        // lib/ sits 3 levels up from panchang/src/timings (source, jest) but 4 up from
-        // dist/panchang/src/timings (the build the app loads). Both literal paths are
-        // needed: Metro bundles every static require and skips the one that misses.
-        let calculateAbhijeetMuhurt;
-        try {
-            calculateAbhijeetMuhurt = require('../../../lib/abhijeetMuhurt');
-        }
-        catch {
-            calculateAbhijeetMuhurt = require('../../../../lib/abhijeetMuhurt');
-        }
-        // The lib expects sunrise/sunset with seconds
-        const sunriseWithSec = sunrise.length === 5 ? sunrise + ':00' : sunrise;
-        const sunsetWithSec = sunset.length === 5 ? sunset + ':00' : sunset;
-        const abhijit = calculateAbhijeetMuhurt(date, sunriseWithSec, sunsetWithSec, lat, lon, tz);
-        muhurats.push({
-            name: 'Abhijit Muhurat',
-            startTime: toHHMM(abhijit.start),
-            endTime: toHHMM(abhijit.end),
-            description: 'Midday auspicious period ruled by Lord Vishnu, ideal for important tasks',
-        });
+    // The 14th muhurta of the night that ends at sunrise.
+    muhurats.push(row('Brahma Muhurta', rise - 2 * nightBefore, rise - nightBefore, 'Most auspicious time for meditation & spiritual practice, the 14th muhurta of the night'));
+    // From 1.5 night muhurtas before sunrise to sunrise.
+    muhurats.push(row('Pratah Sandhya', rise - 1.5 * nightBefore, rise, 'Morning twilight period, ideal for Sandhyavandanam'));
+    // The 8th muhurta of the day; not on Wednesdays (classical rule; Drik shows none).
+    if (new Date(`${day.date}T12:00:00Z`).getUTCDay() !== WEDNESDAY) {
+        muhurats.push(row('Abhijit Muhurat', ...nthMuhurta(rise, 8, dayMuhurta), 'Midday auspicious period ruled by Lord Vishnu, ideal for important tasks'));
     }
-    catch {
-        // Fallback: compute manually (muhurta #8, i.e. index 7-8 after sunrise)
-        const abhijitStart = sunriseMin + muhurtaDuration * 7;
-        const abhijitEnd = sunriseMin + muhurtaDuration * 8;
-        muhurats.push({
-            name: 'Abhijit Muhurat',
-            startTime: minutesToHHMM(abhijitStart),
-            endTime: minutesToHHMM(abhijitEnd),
-            description: 'Midday auspicious period ruled by Lord Vishnu, ideal for important tasks',
-        });
-    }
-    // 4. Vijaya Muhurat — the muhurta spanning the midpoint between Abhijit and sunset
-    // Drik Panchang: roughly the 11th muhurta (index 10) from sunrise
-    const vijayaStart = sunriseMin + muhurtaDuration * 10;
-    const vijayaEnd = sunriseMin + muhurtaDuration * 11;
-    muhurats.push({
-        name: 'Vijaya Muhurat',
-        startTime: minutesToHHMM(vijayaStart),
-        endTime: minutesToHHMM(vijayaEnd),
-        description: 'Afternoon auspicious period for victory & success in endeavors',
-    });
-    // 5. Godhuli Muhurat — starts ~1 min before sunset, lasts ~24 min (sunset-1 to sunset+23)
-    // Drik Panchang pattern: from ~sunset to sunset + half a nightMuhurta
-    muhurats.push({
-        name: 'Godhuli Muhurat',
-        startTime: minutesToHHMM(sunsetMin - 1),
-        endTime: minutesToHHMM(sunsetMin + 22),
-        description: 'Cow-dust time around sunset, auspicious for marriages & ceremonies',
-    });
-    // 5b. Pradosh Vrat — the Trayodashi twilight, twice a lunar month.
+    // The 11th muhurta of the day.
+    muhurats.push(row('Vijaya Muhurat', ...nthMuhurta(rise, 11, dayMuhurta), 'Afternoon auspicious period for victory & success in endeavors'));
+    // Half a night muhurta from sunset. Drik's length is exactly this; its start
+    // wanders 0-4 min before sunset by a rule not yet identified (sunset itself
+    // matches Drik's start minute on 46 of 120 days; any fixed lead does worse).
+    muhurats.push(row('Godhuli Muhurat', set, set + nightAfter / 2, 'Cow-dust time around sunset, auspicious for marriages & ceremonies'));
+    // Pradosh Vrat — the Trayodashi twilight, twice a lunar month.
     //
     // ⚠ IT IS CALLED "PRADOSH VRAT", NOT "PRADOSH KAAL", AND THAT IS DELIBERATE.
     // Checked on the web 2026-09-20 because Saurabh asked whether Pradosh is not
@@ -161,24 +80,10 @@ function calculateMuhurats(sunrise, sunset, date, lat, lon, tz, pradosh = null) 
             description: 'Trayodashi twilight — the window for Pradosh Vrat worship of Shiva',
         });
     }
-    // 6. Sayahna Sandhya — from sunset to sunset + 1.5 night muhurtas
-    // Mirrors Pratah Sandhya: Pratah = 1.5 night muhurtas before sunrise, Sayahna = 1.5 after sunset
-    const sayahnaEnd = sunsetMin + (nightMuhurta * 1.5);
-    muhurats.push({
-        name: 'Sayahna Sandhya',
-        startTime: minutesToHHMM(sunsetMin),
-        endTime: minutesToHHMM(sayahnaEnd),
-        description: 'Evening twilight period, ideal for evening prayers & Sandhyavandanam',
-    });
-    // 7. Nishita Muhurat — midnight +/- 24 min
-    // Midnight = midpoint between sunset and next sunrise
-    const midnightMin = sunsetMin + nightDuration / 2;
-    muhurats.push({
-        name: 'Nishita Muhurat',
-        startTime: minutesToHHMM(midnightMin - 24),
-        endTime: minutesToHHMM(midnightMin + 24),
-        description: 'Midnight auspicious period, sacred for worship of Lord Shiva',
-    });
+    // From sunset to 1.5 night muhurtas after it.
+    muhurats.push(row('Sayahna Sandhya', set, set + 1.5 * nightAfter, 'Evening twilight period, ideal for evening prayers & Sandhyavandanam'));
+    // The 8th muhurta of the night: centred on the night's midpoint.
+    muhurats.push(row('Nishita Muhurat', ...nthMuhurta(set, 8, nightAfter), 'Midnight auspicious period, sacred for worship of Lord Shiva'));
     return muhurats;
 }
 exports.calculateMuhurats = calculateMuhurats;

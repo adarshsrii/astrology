@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Moonrise and moonset, from Swiss Ephemeris.
+ * Moonrise and moonset, topocentric, from astronomia (calculations/astro.ts).
  *
  * WHY THIS EXISTS: panchang-v2 used SunCalc.getMoonTimes, and measured against
  * twenty published Karwa Chauth moonrise tables it was consistently **17
@@ -17,29 +17,68 @@
  * fixed 0.133 deg threshold. The moon is close enough that an observer on the
  * surface sees it up to ~1 deg LOWER than the Earth's centre does, so it really
  * rises later than a geocentric calculation says. Here the position is
- * topocentric (SEFLG_TOPOCTR), which handles that properly, and the test is the
- * USNO one: rise when the UPPER LIMB, lifted by refraction, reaches the
- * horizon — centre altitude + 34' + semi-diameter >= 0.
+ * topocentric (moonTopocentric), which handles that properly.
  *
- * Against the same twenty tables this lands within about 5 minutes, and those
- * tables themselves say "step out a few minutes early".
+ * THE HORIZON IS DRIK'S: the moon rises when its CENTRE reaches true altitude 0,
+ * no refraction. That reproduces Drik's moonrise and moonset minute on 153 of
+ * 163 events (8 cities, 2026-27) and the published Karwa Chauth tables (Delhi
+ * 20:17, tables 20:18). USNO's upper limb lifted by refraction comes ~4 min
+ * earlier at rise; the owner chose Drik's (2026-12-22), the time fasters use.
  *
  * ponytail: a one-minute sweep, not a root-finder. It is 1440 ephemeris calls
  * for a whole day, which is why panchang-v2 caches the day and why the sweep is
- * 4-minute-coarse with a 1-minute refinement around the crossing — measured at
- * ~25ms rather than ~300ms, for the same answer to the minute.
+ * 4-minute-coarse, then a minute at a time and six halvings around the
+ * crossing — the instant to about a second for ~10 more calls.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.moonRiseSet = void 0;
+const astro_1 = require("../calculations/astro");
 const DEG = Math.PI / 180;
-/** Standard atmospheric refraction at the horizon, in degrees (34 arcmin). */
-const REFRACTION = 34 / 60;
-/** Moon's mean radius, km — for the semi-diameter of the disc. */
-const MOON_RADIUS_KM = 1737.4;
-const AU_KM = 149597870.7;
+const MINUTE_DAYS = 1 / 1440;
+const COARSE_DAYS = 4 * MINUTE_DAYS;
+const BISECTIONS = 6; // a minute halved six times: ~1 second
+const HOURS_PER_DAY = 24;
+const DAY_MS = 86400000;
+/** Topocentric altitude of the moon's centre in degrees: >= 0 means it is up. */
+function centreAltitudeAt(site) {
+    const phi = site.lat * DEG;
+    return (jd) => {
+        const { ra, dec } = (0, astro_1.moonTopocentric)(jd, site);
+        const hourAngle = ((0, astro_1.apparentSiderealTimeDeg)(jd) + site.lon) * DEG - ra;
+        return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(hourAngle)) / DEG;
+    };
+}
 /**
- * @param dayStartUTC  the instant the local day begins
- * @param hours        length of the local day. 24, and DELIBERATELY NOT MORE.
+ * The instant, to about a second, the limb crosses the horizon inside a
+ * bracket. Not "the first whole minute it is up": that is up to 59 s late, and
+ * Sankashti is decided by the tithi at moonrise (Kathmandu, 13 Mar 2028: the
+ * moon is up at 20:54:41, Chaturthi begins at 20:54:51).
+ */
+function crossing(altitude, b) {
+    const isPast = (v) => (b.rising ? v >= 0 : v <= 0);
+    let lo = b.from;
+    let hi = b.to;
+    // A minute at a time first, then halve that minute.
+    for (let j = b.from + MINUTE_DAYS; j < b.to; j += MINUTE_DAYS) {
+        if (isPast(altitude(j))) {
+            hi = j;
+            break;
+        }
+        lo = j;
+    }
+    for (let i = 0; i < BISECTIONS; i++) {
+        const mid = (lo + hi) / 2;
+        if (isPast(altitude(mid)))
+            hi = mid;
+        else
+            lo = mid;
+    }
+    return hi;
+}
+/**
+ * Moonrise and moonset in the local day that begins at `dayStartUTC`.
+ *
+ * @param hours  length of the local day. 24, and DELIBERATELY NOT MORE.
  *
  * ⚠ A 25-hour window looks harmless and is not. The moon rises about 50 minutes
  * later each day, so once or twice a lunar month a calendar day genuinely has
@@ -48,77 +87,26 @@ const AU_KM = 149597870.7;
  * that already passed this morning. Returning null is the honest answer and the
  * card renders only the half it has.
  */
-function moonRiseSet(dayStartUTC, latitude, longitude, altitudeM = 0, hours = 24) {
-    let swe;
-    try {
-        swe = require('swisseph');
-    }
-    catch {
-        return { rise: null, set: null }; // caller falls back
-    }
-    // Required: without it the position is geocentric and we are back to the
-    // 17-minute error this file exists to remove.
-    if (typeof swe.swe_set_topo !== 'function' || typeof swe.swe_sidtime !== 'function') {
-        return { rise: null, set: null };
-    }
-    swe.swe_set_topo(longitude, latitude, altitudeM);
-    const FLAGS = swe.SEFLG_SWIEPH | swe.SEFLG_TOPOCTR | swe.SEFLG_EQUATORIAL;
-    const jdOf = (d) => d.getTime() / 86400000 + 2440587.5;
-    const dateOf = (jd) => new Date((jd - 2440587.5) * 86400000);
-    /** Upper limb altitude in degrees: >= 0 means the moon is up. */
-    const limbAltitude = (jd) => {
-        const p = swe.swe_calc_ut(jd, swe.SE_MOON, FLAGS);
-        // The node binding names these rectAscension/declination; the React Native
-        // stub aliases the same fields, so both platforms answer here.
-        const ra = p.rectAscension ?? p.longitude;
-        const dec = p.declination ?? p.latitude;
-        const distAU = p.distance;
-        if (typeof ra !== 'number' || typeof dec !== 'number' || !distAU)
-            return NaN;
-        const sd = Math.asin(MOON_RADIUS_KM / (distAU * AU_KM)) / DEG;
-        const st = swe.swe_sidtime(jd);
-        const gst = typeof st === 'number' ? st : st?.siderialTime;
-        if (typeof gst !== 'number')
-            return NaN;
-        const hourAngle = ((gst * 15 + longitude) - ra) * DEG;
-        const alt = Math.asin(Math.sin(latitude * DEG) * Math.sin(dec * DEG) +
-            Math.cos(latitude * DEG) * Math.cos(dec * DEG) * Math.cos(hourAngle)) / DEG;
-        return alt + REFRACTION + sd;
-    };
-    const start = jdOf(dayStartUTC);
-    const COARSE = 4 / 1440; // 4 minutes
-    let rise = null, set = null;
-    let prevJd = start, prev = limbAltitude(start);
-    if (Number.isNaN(prev))
-        return { rise: null, set: null };
-    for (let t = COARSE; t <= hours / 24; t += COARSE) {
-        const jd = start + t;
-        const cur = limbAltitude(jd);
-        if (Number.isNaN(cur))
-            return { rise: null, set: null };
-        const crossedUp = prev < 0 && cur >= 0;
-        const crossedDown = prev > 0 && cur <= 0;
-        if (crossedUp || crossedDown) {
-            // Walk the 4-minute bracket a minute at a time for the exact minute.
-            let hit = jd;
-            for (let m = 1; m <= 4; m++) {
-                const j = prevJd + m / 1440;
-                const v = limbAltitude(j);
-                if (crossedUp ? v >= 0 : v <= 0) {
-                    hit = j;
-                    break;
-                }
-            }
-            if (crossedUp && !rise)
-                rise = dateOf(hit);
-            if (crossedDown && !set)
-                set = dateOf(hit);
-            if (rise && set)
-                break;
-        }
+function moonRiseSet(dayStartUTC, place, hours = HOURS_PER_DAY) {
+    // Number(): callers pass form strings too, and '+' would concatenate them.
+    const site = { lat: Number(place.lat), lon: Number(place.lon), altitudeM: Number(place.altitudeM) || 0 };
+    const altitude = centreAltitudeAt(site);
+    const start = (0, astro_1.julianDayUT)(dayStartUTC);
+    const events = { rise: null, set: null };
+    let prevJd = start;
+    let prev = altitude(start);
+    // Counted in whole steps: summing 4-minute floats can stop one step short and miss a last-minutes event.
+    const steps = Math.round(hours / HOURS_PER_DAY / COARSE_DAYS);
+    for (let i = 1; i <= steps && !(events.rise && events.set); i++) {
+        const jd = start + i * COARSE_DAYS;
+        const cur = altitude(jd);
+        const rising = prev < 0 && cur >= 0;
+        const key = rising ? 'rise' : prev > 0 && cur <= 0 ? 'set' : null;
+        if (key && !events[key])
+            events[key] = (0, astro_1.dateFromJulianDayUT)(crossing(altitude, { from: prevJd, to: jd, rising }));
         prevJd = jd;
         prev = cur;
     }
-    return { rise, set };
+    return events;
 }
 exports.moonRiseSet = moonRiseSet;

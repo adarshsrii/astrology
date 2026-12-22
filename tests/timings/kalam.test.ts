@@ -21,7 +21,7 @@ describe('calculateKalams', () => {
   let kalams: KalamEntry[];
 
   beforeAll(() => {
-    kalams = calculateKalams(sunrise, sunset, date, lat, lon, tz);
+    kalams = calculateKalams({ sunrise, sunset, date, lat, lon, tz });
   });
 
   test('returns at least 4 kalam entries', () => {

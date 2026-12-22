@@ -1,6 +1,5 @@
 // React Native compatible entry point
-// Uses compiled JS from dist/ — no ts-node, no raw swisseph
-// swisseph calls are handled by react-native-swisseph via the bridge stub
+// Uses compiled JS from dist/ — no ts-node, no native modules
 
 // Legacy utility modules (pure JS, work offline)
 const calculateSunriseSunset = require('./lib/sunriseSunset');
@@ -15,7 +14,7 @@ const calculateMoonPosition = require('./lib/moonPosition');
 const calculateNakshatras = require('./lib/nakshatra');
 const calculateGulikaKalam = require('./lib/gulikaKalam');
 
-// v2 Panchang (compiled JS, uses SunCalc + Jean Meeus fallback)
+// v2 Panchang (compiled JS: astronomia positions, SunCalc sunrise)
 const { calculateFullPanchang } = require('./dist/panchang/src/panchang-v2');
 const { calculateMonthlyPanchang, monthlyPanchangDays, specialDaysOn } = require('./dist/panchang/src/monthly');
 
@@ -29,7 +28,7 @@ const { calculateRashi } = require('./dist/panchang/src/core/rashi');
 // Shared graha-name map (the ONE table — see panchang/src/core/constants.ts)
 const { grahaName, PLANETS_HI, PLANETS_NE } = require('./dist/panchang/src/core/constants');
 
-// Birth Chart (compiled JS, swisseph via react-native-swisseph bridge)
+// Birth Chart (compiled JS, astronomia positions)
 const { calculateBirthChart } = require('./dist/panchang/src/birthchart/birthchart');
 
 // House lordship + Sudarshana Chakra (core building blocks for report sections)

@@ -7,7 +7,4 @@ module.exports = {
   transform: {
     '^.+\\.ts$': ['ts-jest', { diagnostics: false }],
   },
-  moduleNameMapper: {
-    '^swisseph$': '<rootDir>/__mocks__/swisseph.js',
-  },
 };

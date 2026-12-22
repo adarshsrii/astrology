@@ -43,6 +43,8 @@ export interface PanchangResult {
     sunset: string;
     moonrise: string;
     moonset: string;
+    /** Moonrise as an ISO instant, to about a second; '' when the day has none. */
+    moonriseAt: string;
     tithi: PanchangEntry[];
     nakshatra: NakshatraEntry[];
     yoga: PanchangEntry[];

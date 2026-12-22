@@ -17,7 +17,7 @@ export interface Sky {
 }
 /** Moon minus Sun in degrees; the ayanamsa cancels. */
 export declare const elongationAt: Elongation;
-/** The panchang's own sunrise, sunset and moonrise as instants, so the vrat days use the times the day shows. */
+/** The panchang's own sunrise and sunset as shown, and its exact moonrise, as instants for the vrat days. */
 export declare function skyOf(p: PanchangResult, timezone: string): Sky;
 export declare const madhyahna: (day: Sky) => Span;
 export declare const aparahna: (day: Sky) => Span;

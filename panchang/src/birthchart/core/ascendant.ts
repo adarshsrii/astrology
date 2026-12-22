@@ -1,11 +1,11 @@
 /**
  * Lagna (Ascendant) Calculation
- * Uses Swiss Ephemeris swe_houses to compute the ascendant and house cusps.
+ * The tropical ascendant and house cusps come from Ephemeris.calculateHouseCusps.
  */
 
 import { Ephemeris } from '../../calculations/ephemeris';
 import { LagnaInfo, HouseSystemType } from '../types';
-import { HOUSE_SYSTEM_CODES, SIGN_NAMES } from './constants';
+import { SIGN_NAMES } from './constants';
 
 export interface HouseCuspsResult {
   ascendant: number;        // tropical ascendant longitude
@@ -31,9 +31,7 @@ export function calculateLagna(
   houseSystem: HouseSystemType,
   ephemeris: Ephemeris,
 ): { lagna: LagnaInfo; cusps: number[] } {
-  const cuspsResult = calculateHouseCuspsViaEphemeris(
-    utcDate, latitude, longitude, houseSystem, ephemeris,
-  );
+  const cuspsResult: HouseCuspsResult = ephemeris.calculateHouseCusps(utcDate, latitude, longitude, houseSystem);
 
   // Convert tropical ascendant to sidereal
   let siderealAsc = cuspsResult.ascendant - ayanamsa;
@@ -67,39 +65,6 @@ export function calculateLagna(
   };
 
   return { lagna, cusps: siderealCusps };
-}
-
-// ── Internal helpers ─────────────────────────────────────────────────────────
-
-/**
- * Call Swiss Ephemeris swe_houses via the Ephemeris class.
- */
-function calculateHouseCuspsViaEphemeris(
-  utcDate: Date,
-  latitude: number,
-  longitude: number,
-  houseSystem: HouseSystemType,
-  ephemeris: Ephemeris,
-): HouseCuspsResult {
-  try {
-    const result = ephemeris.calculateHouseCusps(utcDate, latitude, longitude, houseSystem);
-    return result;
-  } catch (err) {
-    // Fallback: simple equal-house calculation based on Sun's longitude
-    console.warn('House cusp calculation failed, using simple fallback:', err);
-    return fallbackHouseCusps(utcDate, ephemeris);
-  }
-}
-
-function fallbackHouseCusps(utcDate: Date, ephemeris: Ephemeris): HouseCuspsResult {
-  // Use Sun position as a very rough ascendant proxy
-  const sunPos = ephemeris.calculatePosition(utcDate, 'Sun');
-  const asc = sunPos.longitude;
-  const cusps: number[] = [0];
-  for (let i = 0; i < 12; i++) {
-    cusps.push((asc + i * 30) % 360);
-  }
-  return { ascendant: asc, mc: (asc + 270) % 360, cusps };
 }
 
 // ── Nakshatra helper (inline to avoid circular deps) ─────────────────────────

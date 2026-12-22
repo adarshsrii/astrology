@@ -4,7 +4,7 @@
  * Exaltation / debilitation tables, combustion orbs, dignity symbols.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.HOUSE_SYSTEM_CODES = exports.DIGNITY_SYMBOLS = exports.NEVER_COMBUST = exports.COMBUSTION_ORBS = exports.MOOLATRIKONA_TABLE = exports.OWN_SIGNS = exports.DEBILITATION_TABLE = exports.EXALTATION_TABLE = exports.SIGN_NAMES = void 0;
+exports.DIGNITY_SYMBOLS = exports.NEVER_COMBUST = exports.COMBUSTION_ORBS = exports.MOOLATRIKONA_TABLE = exports.OWN_SIGNS = exports.DEBILITATION_TABLE = exports.EXALTATION_TABLE = exports.SIGN_NAMES = void 0;
 // ── Sign numbers (1-based) ───────────────────────────────────────────────────
 exports.SIGN_NAMES = [
     '',
@@ -75,10 +75,4 @@ exports.DIGNITY_SYMBOLS = {
     neutral: '',
     debilitated: '(D)',
     peak_debilitated: '(D-)', // peak debilitation
-};
-// ── Swiss Ephemeris house system codes ───────────────────────────────────────
-exports.HOUSE_SYSTEM_CODES = {
-    whole_sign: 'W',
-    equal: 'E',
-    placidus: 'P',
 };

@@ -10,48 +10,17 @@ export interface KalamEntry {
   description: string;
 }
 
-/**
- * Strip seconds from "HH:mm:ss" -> "HH:mm", or return as-is if already "HH:mm".
- */
-function toHHMM(time: string): string {
-  const parts = time.split(':');
-  return `${parts[0]}:${parts[1]}`;
-}
+import { nearestClock } from './clock';
+import type { SunDay } from './muhurat';
 
 /**
- * Parse ISO timestamp or "HH:mm:ss" to "HH:mm".
+ * The inauspicious kalams of a day, from its exact sunrise and sunset (with
+ * seconds), each printed at the nearest minute as Drik prints them.
  */
-function normalizeTime(time: string): string {
-  // Handle ISO format like "2026-03-20T06:10:00.000+05:30"
-  if (time.includes('T')) {
-    const timePart = time.split('T')[1];
-    const parts = timePart.split(':');
-    return `${parts[0]}:${parts[1]}`;
-  }
-  return toHHMM(time);
-}
-
-/**
- * Calculate all inauspicious kalams for a given date.
- *
- * @param sunrise - "HH:mm" format
- * @param sunset  - "HH:mm" format
- * @param date    - "yyyy-MM-dd" format
- * @param lat     - latitude
- * @param lon     - longitude
- * @param tz      - IANA timezone
- */
-export function calculateKalams(
-  sunrise: string,
-  sunset: string,
-  date: string,
-  lat: number,
-  lon: number,
-  tz: string,
-): KalamEntry[] {
+export function calculateKalams(day: SunDay): KalamEntry[] {
+  const { sunrise, sunset, date, tz } = day;
   const kalams: KalamEntry[] = [];
 
-  // Ensure sunrise/sunset have seconds for lib functions that expect "HH:mm:ss"
   const sunriseWithSec = sunrise.length === 5 ? sunrise + ':00' : sunrise;
   const sunsetWithSec = sunset.length === 5 ? sunset + ':00' : sunset;
 
@@ -65,8 +34,8 @@ export function calculateKalams(
     const rahu = calculateRahuKalam(date, sunriseWithSec, sunsetWithSec, tz);
     kalams.push({
       name: 'Rahu Kalam',
-      startTime: toHHMM(rahu.start),
-      endTime: toHHMM(rahu.end),
+      startTime: nearestClock(rahu.start),
+      endTime: nearestClock(rahu.end),
       description: 'Inauspicious period ruled by Rahu; avoid new ventures & travel',
     });
   } catch {
@@ -81,8 +50,8 @@ export function calculateKalams(
     if (gulikaResult && gulikaResult.start) {
       kalams.push({
         name: 'Gulika Kalam',
-        startTime: toHHMM(gulikaResult.start),
-        endTime: toHHMM(gulikaResult.end),
+        startTime: nearestClock(gulikaResult.start),
+        endTime: nearestClock(gulikaResult.end),
         description: 'Inauspicious period ruled by Saturn\'s son Gulika; avoid auspicious activities',
       });
     }
@@ -97,8 +66,8 @@ export function calculateKalams(
     const yama = calculateYamghantKalam(date, sunriseWithSec, sunsetWithSec, tz);
     kalams.push({
       name: 'Yamaganda',
-      startTime: toHHMM(yama.start),
-      endTime: toHHMM(yama.end),
+      startTime: nearestClock(yama.start),
+      endTime: nearestClock(yama.end),
       description: 'Inauspicious period ruled by Yama; avoid important activities',
     });
   } catch {
@@ -122,10 +91,11 @@ export function calculateKalams(
       sunriseWithSec,
       sunsetWithSec,
       tz,
+      day.nightAfter,
     );
     durPeriods.forEach((period, index) => {
-      const startTime = normalizeTime(period.start);
-      const endTime = normalizeTime(period.end);
+      const startTime = nearestClock(period.start);
+      const endTime = nearestClock(period.end);
       const label = durPeriods.length > 1 ? `Dur Muhurtam ${index + 1}` : 'Dur Muhurtam';
       kalams.push({
         name: label,

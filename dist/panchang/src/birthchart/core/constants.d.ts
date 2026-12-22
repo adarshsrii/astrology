@@ -28,4 +28,3 @@ export interface CombustionOrb {
 export declare const COMBUSTION_ORBS: Record<string, CombustionOrb>;
 export declare const NEVER_COMBUST: string[];
 export declare const DIGNITY_SYMBOLS: Record<string, string>;
-export declare const HOUSE_SYSTEM_CODES: Record<string, string>;

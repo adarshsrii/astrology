@@ -105,7 +105,7 @@ const panchang = calculatePanchang(date, latitude, longitude, timezone);
 console.log('Panchang:', JSON.stringify(panchang, null, 2));
 
 // ═══════════════════════════════════════════════════════════════
-// v2 — Full Panchang (Swiss Ephemeris + validated against Drik Panchang)
+// v2 — Full Panchang (astronomia positions, validated against Drik Panchang)
 // ═══════════════════════════════════════════════════════════════
 
 console.log('\n\n═══ v2 Full Panchang ═══\n');

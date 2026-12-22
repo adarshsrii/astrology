@@ -60,9 +60,24 @@ function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+// Saturn's sign by instant, shared across calls: the 12 signs and every
+// re-render of a day scan the same instants. ponytail: cleared when full, an
+// LRU if a server ever scans many different days.
+const SATURN_SIGN_CACHE_MAX = 20000;
+const saturnSigns = new Map<number, number>();
+function saturnSignAt(ephemeris: Ephemeris, date: Date): number {
+  const key = date.getTime();
+  let sign = saturnSigns.get(key);
+  if (sign === undefined) {
+    if (saturnSigns.size >= SATURN_SIGN_CACHE_MAX) saturnSigns.clear();
+    sign = Math.floor(ephemeris.calculateSiderealPosition(date, 'Saturn').longitude / 30) + 1;
+    saturnSigns.set(key, sign);
+  }
+  return sign;
+}
+
 function getSaturnCheckpoint(ephemeris: Ephemeris, date: Date, moonSignNumber: number): SaturnCheckpoint {
-  const sidereal = ephemeris.calculateSiderealPosition(date, 'Saturn');
-  const signNumber = Math.floor(sidereal.longitude / 30) + 1;
+  const signNumber = saturnSignAt(ephemeris, date);
   return {
     date,
     signNumber,

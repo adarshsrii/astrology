@@ -7,9 +7,11 @@
 // ---------------------------------------------------------------------------
 
 export const DEGREES_PER_TITHI = 12;
-export const DEGREES_PER_NAKSHATRA = 13.333333;
-export const DEGREES_PER_PADA = 3.333333;
-export const DEGREES_PER_YOGA = 13.333333;
+// Exact fractions: 13.333333 × 27 stops short of 360, so the last ~0.00001°
+// indexed a 28th nakshatra/yoga and threw (and the day lost its change times).
+export const DEGREES_PER_NAKSHATRA = 360 / 27;
+export const DEGREES_PER_PADA = DEGREES_PER_NAKSHATRA / 4;
+export const DEGREES_PER_YOGA = 360 / 27;
 export const DEGREES_PER_RASHI = 30;
 
 // ---------------------------------------------------------------------------

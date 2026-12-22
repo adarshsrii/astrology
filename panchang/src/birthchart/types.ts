@@ -33,7 +33,7 @@ export type Dignity =
 
 // ── House & Ayanamsa Systems ─────────────────────────────────────────────────
 
-export type HouseSystemType = 'whole_sign' | 'equal' | 'placidus';
+export type HouseSystemType = 'whole_sign' | 'equal';
 
 export type AyanamsaType = 'lahiri' | 'kp';
 

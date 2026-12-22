@@ -2,30 +2,12 @@
  * Integration test for the Birth Chart (Kundli) module.
  * Tests end-to-end calculation against a known fixture.
  *
- * These tests use the real Swiss Ephemeris if available.
- * If swisseph is not loadable, the suite is skipped.
+ * Positions come from astronomia (pure JS), so the suite always runs.
  */
 
 import { calculateBirthChart } from '../panchang/src/birthchart/index';
 import type { BirthData, BirthChartResult } from '../panchang/src/birthchart/types';
 import * as fixture from './fixtures/birthchart-2000-01-01-delhi.json';
-
-// ── Check if real swisseph is available ──────────────────────────────────────
-
-function canLoadSwisseph(): boolean {
-  try {
-    const swe = require('swisseph');
-    // If we get the mock (longitude always 0), swe_calc_ut exists
-    // but try a real calc to see if the native module works
-    const result = swe.swe_calc_ut(2451545.0, 0, 2); // J2000 Sun
-    return result && typeof result.longitude === 'number' && result.longitude !== 0;
-  } catch {
-    return false;
-  }
-}
-
-const HAS_SWISSEPH = canLoadSwisseph();
-const describeIfSwisseph = HAS_SWISSEPH ? describe : describe.skip;
 
 // ── Shared test data ─────────────────────────────────────────────────────────
 
@@ -39,7 +21,7 @@ const birthData: BirthData = {
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
-describeIfSwisseph('Birth Chart Integration (real swisseph)', () => {
+describe('Birth Chart Integration', () => {
   let chart: BirthChartResult;
 
   beforeAll(() => {
@@ -122,7 +104,7 @@ describeIfSwisseph('Birth Chart Integration (real swisseph)', () => {
   });
 });
 
-// ── Tests that work with the mock (no real swisseph needed) ──────────────────
+// ── More tests ──────────────────
 
 describe('Birth Chart Structure (mock)', () => {
   test('calculateBirthChart returns a valid result shape', () => {

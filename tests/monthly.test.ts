@@ -90,8 +90,7 @@ describe('calculateMonthlyPanchang', () => {
     expect(feb.days).toHaveLength(29);
   });
 
-  // When running with real ephemeris (not mocked swisseph), these should detect special days.
-  // Under Jest with mocked swisseph, all tithis may be the same — so use conditional checks.
+  // The real ephemeris runs under Jest too, so these detect real special days.
   test('Purnima flag is consistent with tithi name', () => {
     for (const day of result.days) {
       if (day.isPurnima) {
@@ -101,10 +100,12 @@ describe('calculateMonthlyPanchang', () => {
     }
   });
 
+  // Darsha Amavasya is kept when Amavasya covers the afternoon (Aparahna), so the
+  // day's sunrise tithi may still be Chaturdashi: 2026-03-18 in Delhi, Drik too.
   test('Amavasya flag is consistent with tithi name', () => {
     for (const day of result.days) {
       if (day.isAmavasya) {
-        expect(day.tithi.name).toBe('Amavasya');
+        expect(['Amavasya', 'Krishna Chaturdashi']).toContain(day.tithi.name);
         expect(day.specialDays).toContain('Amavasya');
       }
     }

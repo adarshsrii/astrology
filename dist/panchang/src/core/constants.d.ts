@@ -2,9 +2,9 @@
  * Panchang constants — astronomical degrees, names, and lookup tables.
  */
 export declare const DEGREES_PER_TITHI = 12;
-export declare const DEGREES_PER_NAKSHATRA = 13.333333;
-export declare const DEGREES_PER_PADA = 3.333333;
-export declare const DEGREES_PER_YOGA = 13.333333;
+export declare const DEGREES_PER_NAKSHATRA: number;
+export declare const DEGREES_PER_PADA: number;
+export declare const DEGREES_PER_YOGA: number;
 export declare const DEGREES_PER_RASHI = 30;
 export declare function normalizeAngle(angle: number): number;
 export declare const TITHI_NAMES: string[];

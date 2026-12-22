@@ -3,7 +3,7 @@
  *
  * Endpoint: GET /api/panchang?date=2026-03-20&lat=28.6139&lon=77.209&tz=Asia/Kolkata
  *
- * Returns: PanchangResult JSON (Swiss Ephemeris precision)
+ * Returns: PanchangResult JSON (arcsecond positions from astronomia)
  *
  * Deploy: Push to Vercel with the astrology-insights package as the root.
  * Vercel auto-detects the api/ directory and deploys as serverless functions.

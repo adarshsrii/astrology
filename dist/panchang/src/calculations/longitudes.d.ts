@@ -2,11 +2,8 @@ export interface Longitudes {
     sunLon: number;
     moonLon: number;
 }
-/**
- * Sidereal Sun and Moon longitudes at `dt` for ayanamsa `ayan`. Falls back to
- * Meeus where the Swiss Ephemeris cannot load (a React Native build without the
- * bridge), so a panchang still renders there, a little less precisely.
- */
+/** Sidereal Sun and Moon longitudes at `dt` for ayanamsa `ayan`. */
 export declare function computeLongitudes(dt: Date, ayan: number): Longitudes;
-/** Lahiri ayanamsa at `dt`, or the 2026 value where the Swiss Ephemeris cannot load. */
+/** Lahiri ayanamsa at `dt`. */
 export declare function lahiriAyanamsa(dt: Date): number;
+export declare function panchangAyanamsa(dt: Date): number;

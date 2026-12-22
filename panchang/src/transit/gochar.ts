@@ -2,7 +2,7 @@
  * Gochar (Transit) Engine
  *
  * Calculates daily horoscope based on Vedic transit rules.
- * Uses planetary positions from Swiss Ephemeris, applies classical
+ * Uses planetary positions from astronomia (calculations/astro.ts), applies classical
  * Gochar rules from Phaladeepika, and checks Vedha (obstruction).
  */
 

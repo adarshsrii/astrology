@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Lagna (Ascendant) Calculation
- * Uses Swiss Ephemeris swe_houses to compute the ascendant and house cusps.
+ * The tropical ascendant and house cusps come from Ephemeris.calculateHouseCusps.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calculateLagna = void 0;
@@ -17,7 +17,7 @@ const constants_1 = require("./constants");
  * @param ephemeris - Ephemeris instance
  */
 function calculateLagna(utcDate, latitude, longitude, ayanamsa, houseSystem, ephemeris) {
-    const cuspsResult = calculateHouseCuspsViaEphemeris(utcDate, latitude, longitude, houseSystem, ephemeris);
+    const cuspsResult = ephemeris.calculateHouseCusps(utcDate, latitude, longitude, houseSystem);
     // Convert tropical ascendant to sidereal
     let siderealAsc = cuspsResult.ascendant - ayanamsa;
     if (siderealAsc < 0)
@@ -51,31 +51,6 @@ function calculateLagna(utcDate, latitude, longitude, ayanamsa, houseSystem, eph
     return { lagna, cusps: siderealCusps };
 }
 exports.calculateLagna = calculateLagna;
-// ── Internal helpers ─────────────────────────────────────────────────────────
-/**
- * Call Swiss Ephemeris swe_houses via the Ephemeris class.
- */
-function calculateHouseCuspsViaEphemeris(utcDate, latitude, longitude, houseSystem, ephemeris) {
-    try {
-        const result = ephemeris.calculateHouseCusps(utcDate, latitude, longitude, houseSystem);
-        return result;
-    }
-    catch (err) {
-        // Fallback: simple equal-house calculation based on Sun's longitude
-        console.warn('House cusp calculation failed, using simple fallback:', err);
-        return fallbackHouseCusps(utcDate, ephemeris);
-    }
-}
-function fallbackHouseCusps(utcDate, ephemeris) {
-    // Use Sun position as a very rough ascendant proxy
-    const sunPos = ephemeris.calculatePosition(utcDate, 'Sun');
-    const asc = sunPos.longitude;
-    const cusps = [0];
-    for (let i = 0; i < 12; i++) {
-        cusps.push((asc + i * 30) % 360);
-    }
-    return { ascendant: asc, mc: (asc + 270) % 360, cusps };
-}
 // ── Nakshatra helper (inline to avoid circular deps) ─────────────────────────
 const NAKSHATRA_DATA = [
     { name: 'Ashwini', lord: 'Ketu' },

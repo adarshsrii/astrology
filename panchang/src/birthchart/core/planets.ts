@@ -72,11 +72,10 @@ export function calculateAllPlanets(
   let sunSiderealLon = 0;
 
   for (const graha of ALL_GRAHAS) {
-    const pos = ephemeris.calculatePosition(utcDate, graha);
+    // One call for position and speed: asking twice evaluated each series six times.
+    const pos = ephemeris.calculatePositionWithSpeed(utcDate, graha);
     const siderealLon = normalizeAngle(pos.longitude - ayanamsa);
-
-    // Get speed via the Ephemeris speed method
-    const speed = getGrahaSpeed(utcDate, graha, ephemeris);
+    const speed = pos.speed;
 
     // Rahu & Ketu are always retrograde
     let retrograde: boolean;
@@ -134,27 +133,5 @@ export function calculateAllPlanets(
   return positions;
 }
 
-/**
- * Get the speed (degrees/day) for a graha.
- * Uses swe_calc_ut with SEFLG_SPEED.
- */
-function getGrahaSpeed(utcDate: Date, graha: GrahaName, ephemeris: Ephemeris): number {
-  try {
-    const result = ephemeris.calculatePositionWithSpeed(utcDate, graha);
-    return result.speed;
-  } catch {
-    // Fallback speeds (mean daily motion)
-    const defaultSpeeds: Record<string, number> = {
-      Sun: 0.9856,
-      Moon: 13.176,
-      Mars: 0.524,
-      Mercury: 1.383,
-      Jupiter: 0.083,
-      Venus: 1.602,
-      Saturn: 0.034,
-      Rahu: -0.053,  // always retrograde
-      Ketu: -0.053,
-    };
-    return defaultSpeeds[graha] || 0;
-  }
-}
+/** Speed in degrees/day; negative means retrograde. */
+

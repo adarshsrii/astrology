@@ -41,8 +41,8 @@ const calculateDurMuhurtam = require('./lib/durMuhurtam');
 
 const TOLERANCE_MIN = 1;
 const MINUTES_PER_DAY = 1440;
-// A Wednesday, so the Abhijit expectations are the 8th muhurta, which equals
-// Drik's Wednesday Dur Muhurtam (Drik itself shows no Abhijit on Wednesdays).
+// A Wednesday, so the lib's Abhijit (the 8th muhurta) equals Drik's Wednesday
+// Dur Muhurtam, and the v2 panchang, like Drik, shows no Abhijit at all.
 const DATE = '2026-12-09';
 const PLACES = {
   Lucknow: { lat: 26.8467, lon: 80.9462, tz: 'Asia/Kolkata', abhijit: ['11:38', '12:20'] },
@@ -60,9 +60,10 @@ const DRIK_DUR_LUCKNOW = {
   '2026-12-12': [['06:46', '07:27'], ['07:27', '08:09']],
 };
 
+// "HH:mm" or the lib's "HH:mm:ss", at the nearest minute as the panchang shows it.
 const minutes = (hhmm) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
+  const [h, m, sec = 0] = hhmm.split(':').map(Number);
+  return Math.round(h * 60 + m + sec / 60);
 };
 const near = (label, got, want) => {
   const off = Math.abs(minutes(got) - minutes(want));
@@ -79,7 +80,7 @@ for (const [name, place] of Object.entries(PLACES)) {
   const p = calculateFullPanchang(DATE, place.lat, place.lon, place.tz);
   // lib directly: the v2 path would hide a throwing lib behind its own fallback
   nearSpan(`${name} Abhijit (lib)`, calculateAbhijeetMuhurt(DATE, p.sunrise, p.sunset, place.lat, place.lon, place.tz), place.abhijit);
-  nearSpan(`${name} Abhijit (v2)`, fromV2(p.auspiciousMuhurats, /abhijit/i)[0], place.abhijit);
+  assert.equal(fromV2(p.auspiciousMuhurats, /abhijit/i).length, 0, `[TZ=${process.env.TZ}] ${name}: v2 shows Abhijit on a Wednesday`);
   if (place.yamaganda) {
     nearSpan(`${name} Yamaganda (lib)`, calculateYamaganda(DATE, `${p.sunrise}:00`, `${p.sunset}:00`, place.tz), place.yamaganda);
     nearSpan(`${name} Yamaganda (v2)`, fromV2(p.inauspiciousKalams, /yama/i)[0], place.yamaganda);
@@ -107,8 +108,10 @@ for (const [date, want] of Object.entries(DRIK_DUR_LUCKNOW)) {
 
 // Lucknow on DATE, as Drik and TZ=Asia/Kolkata give it (the first limb is the one at sunrise)
 const day = calculateFullPanchang(DATE, lucknow.lat, lucknow.lon, lucknow.tz);
-const atSunrise = { sunrise: day.sunrise, nakshatra: day.nakshatra[0].name, yoga: day.yoga[0].name, karana: day.karana[0].name };
-assert.deepEqual(atSunrise, { sunrise: '06:44', nakshatra: 'Jyeshtha', yoga: 'Dhriti', karana: 'Kimstughna' }, `[TZ=${process.env.TZ}] Lucknow ${DATE} at sunrise`);
+// Drik printed 06:44; the engine's sunrise is 06:43:18 (USNO-checked, sunrise.check.js), so within a minute.
+const atSunrise = { nakshatra: day.nakshatra[0].name, yoga: day.yoga[0].name, karana: day.karana[0].name };
+assert.deepEqual(atSunrise, { nakshatra: 'Jyeshtha', yoga: 'Dhriti', karana: 'Kimstughna' }, `[TZ=${process.env.TZ}] Lucknow ${DATE} at sunrise`);
+near(`Lucknow ${DATE} sunrise`, day.sunrise, '06:44');
 
 // Everything else (vara, samvat, moonrise, Varjyam, Amrit Kalam, ...) is compared
 // across zones by the parent, through this fingerprint.

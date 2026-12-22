@@ -12,77 +12,58 @@ export interface CelestialPosition extends Position {
     latitudeSpeed: number;
     distanceSpeed: number;
 }
+export interface EphemerisOptions {
+    /** ELP/MPP02 Moon (≤ 2″ of 2.3.13, 1900-2100) instead of Meeus: birth charts, whose dasha dates need it. */
+    preciseMoon?: boolean;
+}
 export declare class Ephemeris {
-    private readonly planet_map;
-    private ephemeris_path;
-    constructor(ephemeris_path?: string);
-    private initialize_swiss_eph;
+    private readonly moonBody;
+    constructor(options?: EphemerisOptions);
+    /** Apparent tropical longitude and latitude; no speed, which would triple the work. */
     calculatePosition(date: Date, body: string): Position;
+    /** Apparent tropical longitude, latitude and speed (degrees/day); Ketu moves with Rahu. */
+    calculatePositionWithSpeed(date: Date, body: string): {
+        longitude: number;
+        latitude: number;
+        speed: number;
+    };
+    private astroBody;
     calculateSiderealPosition(date: Date, body: string, ayanamsa?: number): Position;
     calculate_lahiri_ayanamsa(date: Date): number;
-    private get_fallback_lahiri_ayanamsa;
-    /**
-     * Get all available ayanamsa systems with their degrees for a given date
-     * @param date Date for ayanamsa calculation
-     * @returns Array of ayanamsa information including name, ID, degree, and description
-     */
+    /** Lahiri and KP: 3.0.0 dropped the other 2.x ayanamsas, which no app used. */
     getAyanamsa(date: Date): AyanamsaInfo[];
-    /**
-     * Get a specific ayanamsa value by name or ID
-     * @param date Date for calculation
-     * @param ayanamsaId Ayanamsa ID or name
-     * @returns Ayanamsa information
-     */
+    /** By SE_SIDM id, exact name, or part of a name; null when unknown. */
     getSpecificAyanamsa(date: Date, ayanamsa_id: number | string): AyanamsaInfo | null;
-    private get_fallback_ayanamsa;
     /**
-     * Sunrise / sunset from the Swiss Ephemeris the rest of this class already uses.
-     * Replaces a hand-rolled NOAA approximation whose day-of-year term evaluated to
-     * 675536 instead of 253, which corrupted the declination and produced a negative
-     * dinamana. -0.833 deg is the standard rise/set altitude: solar semidiameter plus
-     * mean atmospheric refraction.
+     * Sunrise / sunset: the Sun's centre at -0.833°, iterated because the Sun
+     * moves during the day. Null for polar day or night.
      */
     private solarEvent;
     calculateSunrise(date: Date, location: Location): Date | null;
-    private calculate_sun_altitude;
+    calculateSunset(date: Date, location: Location): Date | null;
+    /**
+     * The next moonrise / moonset after `date` (within two days, as before),
+     * topocentric, from timings/moonrise.ts. Until 3.0.0 this was a coarse
+     * geocentric scan that could be hours off (Delhi 2026-01-01: 16:41Z for a 09:44Z rise).
+     */
+    private moonEvent;
     calculateMoonrise(date: Date, location: Location): Date | null;
     calculateMoonset(date: Date, location: Location): Date | null;
-    private calculate_moon_altitude;
-    calculateSunset(date: Date, location: Location): Date | null;
     calculateNakshatra(longitude: number): {
         nakshatra: number;
         pada: number;
         name: string;
     };
-    private date_to_julian;
-    private julian_to_date;
-    private get_planet_id;
-    private get_fallback_position;
     getCurrentPlanets(date?: Date, ayanamsaId?: number): PlanetaryPosition[];
     /**
-     * Calculate house cusps and ascendant using Swiss Ephemeris swe_houses.
-     * @param date UTC Date for calculation
-     * @param latitude Geographic latitude
-     * @param longitude Geographic longitude
-     * @param houseSystem House system type ('whole_sign' | 'equal' | 'placidus')
-     * @returns Object with ascendant, mc, and cusps[1..12]
+     * Tropical ascendant, MC and cusps[1..12] (index 0 unused). Whole sign starts
+     * house 1 at the ascendant's sign; equal starts it at the ascendant itself.
      */
     calculateHouseCusps(date: Date, latitude: number, longitude: number, houseSystem: string): {
         ascendant: number;
         mc: number;
         cusps: number[];
     };
-    /**
-     * Calculate position WITH speed (degrees/day) for a celestial body.
-     * Uses SEFLG_SPEED flag.
-     * @param date Date for calculation
-     * @param body Celestial body name
-     * @returns Object with longitude, latitude, and speed
-     */
-    calculatePositionWithSpeed(date: Date, body: string): {
-        longitude: number;
-        latitude: number;
-        speed: number;
-    };
+    /** Nothing to release: kept so 2.x callers that call it still work. */
     cleanup(): void;
 }

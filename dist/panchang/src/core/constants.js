@@ -8,9 +8,11 @@ exports.grahaName = exports.PLANETS_NE = exports.PLANETS_HI = exports.LUNAR_MONT
 // Degree constants
 // ---------------------------------------------------------------------------
 exports.DEGREES_PER_TITHI = 12;
-exports.DEGREES_PER_NAKSHATRA = 13.333333;
-exports.DEGREES_PER_PADA = 3.333333;
-exports.DEGREES_PER_YOGA = 13.333333;
+// Exact fractions: 13.333333 × 27 stops short of 360, so the last ~0.00001°
+// indexed a 28th nakshatra/yoga and threw (and the day lost its change times).
+exports.DEGREES_PER_NAKSHATRA = 360 / 27;
+exports.DEGREES_PER_PADA = exports.DEGREES_PER_NAKSHATRA / 4;
+exports.DEGREES_PER_YOGA = 360 / 27;
 exports.DEGREES_PER_RASHI = 30;
 // ---------------------------------------------------------------------------
 // Helper

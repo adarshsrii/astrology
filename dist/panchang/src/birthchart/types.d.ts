@@ -5,7 +5,7 @@
 export type GrahaName = 'Sun' | 'Moon' | 'Mars' | 'Mercury' | 'Jupiter' | 'Venus' | 'Saturn' | 'Rahu' | 'Ketu';
 export declare const ALL_GRAHAS: GrahaName[];
 export type Dignity = 'peak_exalted' | 'exalted' | 'moolatrikona' | 'own_sign' | 'neutral' | 'debilitated' | 'peak_debilitated';
-export type HouseSystemType = 'whole_sign' | 'equal' | 'placidus';
+export type HouseSystemType = 'whole_sign' | 'equal';
 export type AyanamsaType = 'lahiri' | 'kp';
 export interface BirthData {
     date: string;

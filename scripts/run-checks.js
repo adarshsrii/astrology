@@ -9,6 +9,15 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const CHECK_SUFFIX = '.check.js';
 const MS_PER_S = 1000;
+// Checks against 2.3.13's recorded answers need their fixture, which is not in
+// git (scripts/record-baseline.js writes it on 2.3.13).
+const BASELINE = path.join(ROOT, 'fixtures', 'v2-baseline.json');
+const source = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const needsBaseline = (file) => source(file).includes('fixtures/v2-baseline.json');
+// A check that times itself says so; it runs alone after the parallel batch,
+// because a CPU shared with twenty other checks makes any timing meaningless.
+const SERIAL_MARK = 'run-checks: serial';
+const isSerial = (file) => source(file).includes(SERIAL_MARK);
 
 function runOne(file) {
   return new Promise((resolve) => {
@@ -42,8 +51,12 @@ function report(results) {
 
 async function main() {
   const started = Date.now();
-  const files = fs.readdirSync(ROOT).filter((f) => f.endsWith(CHECK_SUFFIX)).sort();
-  const failed = report(await runAll(files, os.availableParallelism()));
+  const all = fs.readdirSync(ROOT).filter((f) => f.endsWith(CHECK_SUFFIX)).sort();
+  const files = fs.existsSync(BASELINE) ? all : all.filter((f) => !needsBaseline(f));
+  for (const f of all.filter((f) => !files.includes(f))) console.log(`SKIP ${f} (no fixtures/v2-baseline.json)`);
+  const parallel = await runAll(files.filter((f) => !isSerial(f)), os.availableParallelism());
+  const serial = await runAll(files.filter(isSerial), 1);
+  const failed = report([...parallel, ...serial]);
   console.log(`\n${files.length - failed}/${files.length} checks passed in ${((Date.now() - started) / MS_PER_S).toFixed(1)}s`);
   process.exitCode = failed ? 1 : 0;
 }

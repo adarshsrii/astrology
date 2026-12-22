@@ -5,7 +5,7 @@ const W = d => new Date(d).toISOString().slice(11, 16);   // engine convention: 
 const mins = d => { const [h, m] = W(d).split(':').map(Number); return h * 60 + m; };
 
 const CASES = [
-  // city,        lat,      lon,      tz,               sunrise, sunset  (Swiss Ephemeris reference)
+  // city,        lat,      lon,      tz,               sunrise, sunset  (2.x reference)
   ['Kathmandu', 27.7172,  85.3240, 'Asia/Kathmandu',   '05:46', '18:14'],
   ['Delhi',     28.6139,  77.2090, 'Asia/Kolkata',     '06:03', '18:32'],
   ['London',    51.5074,  -0.1278, 'Europe/London',    '06:27', '19:26'],
@@ -42,5 +42,22 @@ assert.equal(ay(6, 10), 'Uttarayana',    'mid-June is still Uttarayana — it ru
 assert.equal(ay(1,  1), 'Dakshinayana', 'early Jan, before Makara Sankranti');
 assert.equal(ay(1, 16), 'Uttarayana',   'after Makara Sankranti (~14 Jan) Uttarayana begins');
 assert.equal(ay(7, 16), 'Dakshinayana', 'after Karka Sankranti (~16 Jul) Dakshinayana begins');
+
+// The last instant of the zodiac is Revati / Vaidhriti: 27 × 13.333333 stops
+// short of 360, which made 359.99999° index past the end and throw.
+{
+  const { calculateNakshatraV2, calculateYoga } = require('./index.rn.js');
+  assert.equal(calculateNakshatraV2(359.999995).name, 'Revati', 'nakshatra at the end of the zodiac');
+  assert.equal(calculateNakshatraV2(359.999995).pada, 4, 'its last pada');
+  assert.equal(calculateYoga(0, 359.999995).name, 'Vaidhriti', 'yoga at the end of the circle');
+}
+
+// Three karanas in one day: Delhi 2026-02-24 runs Vanija, Vishti (Bhadra), Bava.
+// Listing only sunrise's and sunset's karana dropped Vishti.
+{
+  const day = E.calculateFullPanchang('2026-02-24', 28.6139, 77.209, 'Asia/Kolkata');
+  assert.deepEqual(day.karana.map((k) => k.name), ['Vanija', 'Vishti', 'Bava'], 'every karana of the day, in order');
+  assert.equal(day.karana[0].endTime, day.karana[1].startTime, 'each karana starts when the last ends');
+}
 
 console.log('panchang.check.js — all assertions passed');

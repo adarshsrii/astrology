@@ -8,14 +8,9 @@ export interface KalamEntry {
     endTime: string;
     description: string;
 }
+import type { SunDay } from './muhurat';
 /**
- * Calculate all inauspicious kalams for a given date.
- *
- * @param sunrise - "HH:mm" format
- * @param sunset  - "HH:mm" format
- * @param date    - "yyyy-MM-dd" format
- * @param lat     - latitude
- * @param lon     - longitude
- * @param tz      - IANA timezone
+ * The inauspicious kalams of a day, from its exact sunrise and sunset (with
+ * seconds), each printed at the nearest minute as Drik prints them.
  */
-export declare function calculateKalams(sunrise: string, sunset: string, date: string, lat: number, lon: number, tz: string): KalamEntry[];
+export declare function calculateKalams(day: SunDay): KalamEntry[];

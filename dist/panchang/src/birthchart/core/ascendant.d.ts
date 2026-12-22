@@ -1,6 +1,6 @@
 /**
  * Lagna (Ascendant) Calculation
- * Uses Swiss Ephemeris swe_houses to compute the ascendant and house cusps.
+ * The tropical ascendant and house cusps come from Ephemeris.calculateHouseCusps.
  */
 import { Ephemeris } from '../../calculations/ephemeris';
 import { LagnaInfo, HouseSystemType } from '../types';

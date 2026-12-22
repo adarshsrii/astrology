@@ -38,7 +38,8 @@ export function calculateBirthChart(
   const utcDate = parseBirthDateTime(birthData.date, birthData.time, birthData.timezone);
 
   // 2. Create Ephemeris instance
-  const ephemeris = new Ephemeris();
+  // Precise Moon: a Vimshottari date moves ~3.5 h per arcsecond of Moon.
+  const ephemeris = new Ephemeris({ preciseMoon: true });
 
   try {
     // 3. Get ayanamsa value

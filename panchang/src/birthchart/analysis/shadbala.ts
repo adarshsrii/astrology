@@ -13,7 +13,7 @@
  * Full Shad Bala calculation requires very precise astronomical data.
  * This implementation uses simplified but correct formulas that give
  * directionally accurate results. For professional-grade accuracy,
- * Swiss Ephemeris planetary speeds and house cusps should be used.
+ * real planetary speeds and house cusps should be used.
  */
 
 import { EXALTATION_TABLE } from '../core/constants';

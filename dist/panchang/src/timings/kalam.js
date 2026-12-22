@@ -5,38 +5,14 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calculateKalams = void 0;
+const clock_1 = require("./clock");
 /**
- * Strip seconds from "HH:mm:ss" -> "HH:mm", or return as-is if already "HH:mm".
+ * The inauspicious kalams of a day, from its exact sunrise and sunset (with
+ * seconds), each printed at the nearest minute as Drik prints them.
  */
-function toHHMM(time) {
-    const parts = time.split(':');
-    return `${parts[0]}:${parts[1]}`;
-}
-/**
- * Parse ISO timestamp or "HH:mm:ss" to "HH:mm".
- */
-function normalizeTime(time) {
-    // Handle ISO format like "2026-03-20T06:10:00.000+05:30"
-    if (time.includes('T')) {
-        const timePart = time.split('T')[1];
-        const parts = timePart.split(':');
-        return `${parts[0]}:${parts[1]}`;
-    }
-    return toHHMM(time);
-}
-/**
- * Calculate all inauspicious kalams for a given date.
- *
- * @param sunrise - "HH:mm" format
- * @param sunset  - "HH:mm" format
- * @param date    - "yyyy-MM-dd" format
- * @param lat     - latitude
- * @param lon     - longitude
- * @param tz      - IANA timezone
- */
-function calculateKalams(sunrise, sunset, date, lat, lon, tz) {
+function calculateKalams(day) {
+    const { sunrise, sunset, date, tz } = day;
     const kalams = [];
-    // Ensure sunrise/sunset have seconds for lib functions that expect "HH:mm:ss"
     const sunriseWithSec = sunrise.length === 5 ? sunrise + ':00' : sunrise;
     const sunsetWithSec = sunset.length === 5 ? sunset + ':00' : sunset;
     // 1. Rahu Kalam
@@ -54,8 +30,8 @@ function calculateKalams(sunrise, sunset, date, lat, lon, tz) {
         const rahu = calculateRahuKalam(date, sunriseWithSec, sunsetWithSec, tz);
         kalams.push({
             name: 'Rahu Kalam',
-            startTime: toHHMM(rahu.start),
-            endTime: toHHMM(rahu.end),
+            startTime: (0, clock_1.nearestClock)(rahu.start),
+            endTime: (0, clock_1.nearestClock)(rahu.end),
             description: 'Inauspicious period ruled by Rahu; avoid new ventures & travel',
         });
     }
@@ -75,8 +51,8 @@ function calculateKalams(sunrise, sunset, date, lat, lon, tz) {
         if (gulikaResult && gulikaResult.start) {
             kalams.push({
                 name: 'Gulika Kalam',
-                startTime: toHHMM(gulikaResult.start),
-                endTime: toHHMM(gulikaResult.end),
+                startTime: (0, clock_1.nearestClock)(gulikaResult.start),
+                endTime: (0, clock_1.nearestClock)(gulikaResult.end),
                 description: 'Inauspicious period ruled by Saturn\'s son Gulika; avoid auspicious activities',
             });
         }
@@ -96,8 +72,8 @@ function calculateKalams(sunrise, sunset, date, lat, lon, tz) {
         const yama = calculateYamghantKalam(date, sunriseWithSec, sunsetWithSec, tz);
         kalams.push({
             name: 'Yamaganda',
-            startTime: toHHMM(yama.start),
-            endTime: toHHMM(yama.end),
+            startTime: (0, clock_1.nearestClock)(yama.start),
+            endTime: (0, clock_1.nearestClock)(yama.end),
             description: 'Inauspicious period ruled by Yama; avoid important activities',
         });
     }
@@ -120,10 +96,10 @@ function calculateKalams(sunrise, sunset, date, lat, lon, tz) {
         catch {
             calculateDurMuhurtam = require('../../../../lib/durMuhurtam');
         }
-        const durPeriods = calculateDurMuhurtam(date, sunriseWithSec, sunsetWithSec, tz);
+        const durPeriods = calculateDurMuhurtam(date, sunriseWithSec, sunsetWithSec, tz, day.nightAfter);
         durPeriods.forEach((period, index) => {
-            const startTime = normalizeTime(period.start);
-            const endTime = normalizeTime(period.end);
+            const startTime = (0, clock_1.nearestClock)(period.start);
+            const endTime = (0, clock_1.nearestClock)(period.end);
             const label = durPeriods.length > 1 ? `Dur Muhurtam ${index + 1}` : 'Dur Muhurtam';
             kalams.push({
                 name: label,

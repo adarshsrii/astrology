@@ -271,3 +271,6 @@ _*_note.js
 
 # Editor/manual backups — scratch, never part of the library.
 *.bak-*
+
+# 2.3.13's recorded answers for the 3.0.0 comparison checks (regenerate from 2.3.13)
+/fixtures/

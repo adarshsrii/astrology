@@ -1,6 +1,6 @@
 # astrology-insights
 
-**Vedic astrology engine for Node.js** — Panchang, birth charts (Kundli), house lords, Sudarshana Chakra, Vimshottari Dasha, 16 divisional charts, doshas, yogas, Shad Bala, Ashtakoot Milan, Sade Sati, daily Gochar horoscope, and remedies. Planetary positions come from Swiss Ephemeris (sidereal, Lahiri or KP ayanamsa); the daily Panchang is validated against Drik Panchang. English, Hindi and Nepali output wherever the library returns names.
+**Vedic astrology engine for Node.js** — Panchang, birth charts (Kundli), house lords, Sudarshana Chakra, Vimshottari Dasha, 16 divisional charts, doshas, yogas, Shad Bala, Ashtakoot Milan, Sade Sati, daily Gochar horoscope, and remedies. Planetary positions come from [astronomia](https://github.com/commenthol/astronomia) in pure JavaScript (sidereal, Lahiri or KP ayanamsa); the daily Panchang is validated against Drik Panchang. English, Hindi and Nepali output wherever the library returns names.
 
 [![npm version](https://img.shields.io/npm/v/astrology-insights.svg)](https://www.npmjs.com/package/astrology-insights)
 [![license](https://img.shields.io/npm/l/astrology-insights.svg)](https://github.com/adarshsrii/astrology/blob/main/LICENSE)
@@ -17,9 +17,9 @@ npm install astrology-insights
 ```
 
 - **Node.js >= 16** (`engines` in `package.json`).
-- **`swisseph` is a native addon.** `npm install` compiles it with node-gyp, so you need a C++ toolchain (Xcode CLT on macOS, `build-essential` on Debian/Ubuntu, VS Build Tools on Windows). If the build fails, the birth-chart functions throw and `calculateFullPanchang` silently falls back to a low-precision Jean Meeus formula for Sun/Moon longitudes.
+- **Pure JavaScript.** No native addon, no C++ toolchain, no ephemeris files: positions come from `astronomia` (VSOP87 for the Sun and planets, Meeus for the Moon).
 - **`index.js` loads TypeScript at runtime** through `ts-node` (`transpileOnly`). The first `require` costs a few hundred milliseconds; keep the module loaded in long-running processes.
-- **React Native** resolves `index.rn.js` automatically through the `"react-native"` field. That entry reads the compiled `dist/` folder, never `ts-node`, and expects `swisseph` to be provided by a bridge such as `react-native-swisseph`. See [React Native](#react-native) for what it does and does not export.
+- **React Native** resolves `index.rn.js` automatically through the `"react-native"` field. That entry reads the compiled `dist/` folder, never `ts-node`, and needs no native module. See [React Native](#react-native) for what it does and does not export.
 
 ```javascript
 const ai = require("astrology-insights");
@@ -346,7 +346,7 @@ console.log(bio.data[0].label, bio.data[0].data); // "Physical" [ { dayOffset: 0
 
 ```typescript
 interface BirthData { date: string; time: string; latitude: number; longitude: number; timezone: string; name?: string }
-interface BirthChartOptions { ayanamsa?: 'lahiri' | 'kp'; houseSystem?: 'whole_sign' | 'equal' | 'placidus' }
+interface BirthChartOptions { ayanamsa?: 'lahiri' | 'kp'; houseSystem?: 'whole_sign' | 'equal' }
 ```
 
 Defaults: `lahiri`, `whole_sign`. Returns `BirthChartResult`:
@@ -392,8 +392,8 @@ console.log(chart.layout.northIndian.boxes[1]); // { houseNumber: 1, signNumber:
 
 Gotchas:
 - `time` is local civil time in `timezone`; the UTC instant actually used is `meta.utcDate`.
-- Planet-to-house assignment is whole-sign for **all three** house systems (`equal` and `placidus` only change `cuspDegree`).
-- `cuspDegree` is the Swiss Ephemeris cusp converted to sidereal. Under `whole_sign` that is the *tropical* sign boundary minus the ayanamsa (216.14 for the chart above), not `(signNumber - 1) * 30`. Use `signNumber` for house-to-sign logic.
+- Planet-to-house assignment is whole-sign for both house systems (`equal` only changes `cuspDegree`).
+- `cuspDegree` is the tropical cusp converted to sidereal. Under `whole_sign` that is the *tropical* sign boundary minus the ayanamsa (216.14 for the chart above), not `(signNumber - 1) * 30`. Use `signNumber` for house-to-sign logic.
 - Many analysis functions want a planet's house number. The one-liner used through the rest of this document:
   ```javascript
   const houseOf = name => chart.houses.find(h => h.planets.includes(name)).number;
@@ -822,7 +822,7 @@ calculateDailyHoroscope({ date: Date; moonSignNumber: number; latitude?; longitu
 getDailyHoroscope(date: Date, moonSignNumber: number): DailyHoroscope   // shorthand for the above
 ```
 
-Transit positions of all nine grahas on `date` are read from Swiss Ephemeris and scored against the natal Moon sign using Phaladeepika's favourable-house and Vedha tables. `latitude`/`longitude`/`timezone` are accepted but do not change the result (transits are geocentric).
+Transit positions of all nine grahas on `date` are computed with astronomia and scored against the natal Moon sign using Phaladeepika's favourable-house and Vedha tables. `latitude`/`longitude`/`timezone` are accepted but do not change the result (transits are geocentric).
 
 `DailyHoroscope = { date, moonSign, moonSignHi, moonSignNumber, overallScore (-100..100), rating: 'excellent'|'good'|'average'|'challenging'|'difficult', summary, summaryHi, transits: PlanetTransit[9], areas: LifeAreaPrediction[], lucky: { color, colorHi, number, direction, directionHi }, caution, cautionHi }`
 
@@ -900,7 +900,7 @@ console.log(Object.keys(NAKSHATRA_SYLLABLES).length, Object.keys(PLANET_DIRECTIO
 | Ayana | Uttarayana | Uttarayana | YES |
 | Dinamana | 12h 08m | 12h 08m | YES |
 
-**28/29 fields match**; moonrise is ~8 minutes off because lunar rise/set come from SunCalc. The jest suite also pins 2026-03-20 (Lucknow) against a Swiss Ephemeris fixture, the 2000-01-01 Delhi birth chart, and sunrise/sunset for Kathmandu, Delhi and London on 2026-09-10 (`panchang.check.js`).
+**28/29 fields match**; moonrise was ~8 minutes off when lunar rise/set came from SunCalc; it is now topocentric (`timings/moonrise.ts`). The jest suite also pins 2026-03-20 (Lucknow) against a reference fixture, the 2000-01-01 Delhi birth chart, and sunrise/sunset for Kathmandu, Delhi and London on 2026-09-10 (`panchang.check.js`).
 
 Historical spot checks: 2025-10-20 (Diwali — Chaturdashi, Hasta, Shakuni), 2026-01-14 (Makar Sankranti — Ekadashi, Anuradha), 1947-08-15.
 
@@ -908,7 +908,7 @@ Historical spot checks: 2025-10-20 (Diwali — Chaturdashi, Hasta, Shakuni), 202
 
 ## React Native
 
-`package.json` has `"react-native": "index.rn.js"`, so Metro picks that entry automatically. It requires the compiled JavaScript in `dist/` (no `ts-node`) plus the legacy `lib/` helpers, and expects the `swisseph` module name to resolve to a native bridge such as `react-native-swisseph`. Without that bridge `calculateBirthChart`, `calculateDailyHoroscope` and `calculateSadeSatiPeriod` throw, and `calculateFullPanchang` falls back to the Meeus approximation for Sun/Moon longitudes.
+`package.json` has `"react-native": "index.rn.js"`, so Metro picks that entry automatically. It requires the compiled JavaScript in `dist/` (no `ts-node`) plus the legacy `lib/` helpers, and needs no native module.
 
 Differences from the Node entry (52 exports vs 62):
 
@@ -970,11 +970,45 @@ node rahu-ketu-nakshatra.check.js      # Rahu/Ketu exactly 180° apart across 19
 node nepali-localization.check.js      # 'ne' returns Nepali, not Hindi; 'en'/'hi' untouched; every yoga has nameNe/descriptionNe
 ```
 
-Jest always maps `swisseph` to `__mocks__/swisseph.js` (see `jest.config.js`), so the unit suite runs without the native addon and the 8 tests that need real planetary positions skip themselves. The root `*.check.js` scripts and `npm test` use the real addon.
+Jest runs the real engine: no mocks, nothing skipped.
+
+`astro.check.js`, `ayanamsa.check.js`, `ascendant.check.js` and `baseline-panchang.check.js` compare 3.0.0 with the answers 2.3.13 gave. They read `fixtures/v2-baseline.json`, which is not in git: create it on 2.3.13 with `node scripts/record-v2-baseline.js`. `scripts/run-checks.js` skips them when the fixture is absent.
 
 ---
 
 ## Changelog
+
+### 3.0.0 — 2026-12-21
+- **New position source.** Positions come from `astronomia` (MIT): VSOP87 for the Sun and planets, Meeus for the panchang's Moon, ELP/MPP02 for the birth chart's Moon, IAU 2006 precession for the ayanamsa. No native addon and no ephemeris files; the package is MIT again.
+- **Measured against 2.3.13** on 10,228 month-view days (2024-2030; Delhi, Kathmandu, London, Sydney) and 300 birth charts (1940-2025):
+  - Panchang: the same tithi, nakshatra, pada, yoga, karana and rashi, except two Kathmandu days whose yoga changes 3-13 s from sunrise (2024-10-27, 2026-08-16), where the two ephemerides fall either side. Times differ by the Drik changes below. `baseline-panchang.check.js` measures them over 2,190 days: sunrise, sunset and the day's edges up to 4 min, limb ends inside the day up to 2 min, and limbs lasting a few minutes at sunrise or sunset may come or go. Vrat days and festivals are held to Drik's lists by the vrat checks.
+  - Birth charts: the same lagna, signs, nakshatras, padas, houses, dignity, combustion and all 16 vargas. Vimshottari dates can move by one day: in about 1 chart in 4 a mahadasha date, in about 3 in 4 an antardasha date. A date moves about 3.5 hours per arcsecond of Moon, and the two Moon theories differ by 0.55″ on average (at most 0.74″ against the positions 2.3.13 printed). Dasha lords, order and the current dasha never change.
+  - Positions: within 2″ (charts' Moon) and 18″ (panchang's Moon) of 2.3.13 for 1900-2100. After 2025, ΔT follows the same Stephenson-Morrison-Hohenkerk 2016 prediction 2.3.13 used, within 4 s of it; up to 2050 it sits about 3 s nearer the observed value than 2.3.13's table did.
+- Older `Panchang` class: `calculateMoonrise`/`calculateMoonset` return the next topocentric rise or set within two days of the given instant, as before; the old scan could be hours off.
+- Moonrise is found to the second. The vrat days use that instant (Sankashti turns on seconds).
+- Speed (Node): full panchang 12 ms (2.3.13: 18), month view 0.5 s (0.6 s), birth chart 5.5 ms (0.3 ms), Sade Sati 0.1 s on the first call of a day and under 1 ms after. VSOP87 terms below 1e-8 rad (Earth) and 1e-7 rad (planets) are left out; astro.check.js holds every body to 2.3.13 after it.
+- **Breaking:** `getAyanamsa()` lists Lahiri (id 1) and Krishnamurti (id 5) only; other ids return null and `getCurrentPlanets` throws for them. `houseSystem: 'placidus'` throws a `RangeError`; use `whole_sign` or `equal`. An unknown body name throws instead of returning the Sun.
+- Failures throw instead of falling back to rough positions (Sun as ascendant, mean motions, a fixed 2026 ayanamsa).
+- Fixed: Ketu's `speed` is Rahu's (Ketu moves with Rahu; both always retrograde) — it carried the opposite sign.
+- New: `PanchangResult.moonriseAt`, the moonrise instant (ISO).
+- Fixed, also wrong in 2.3.13:
+  - Near 360° the Moon indexed a 28th nakshatra/yoga (`13.333333 × 27 < 360`) and the day lost its change times (London 2026-04-17); the constants are exact fractions now.
+  - A `Date` argument (the place's solar noon) started the moonrise day at 00:21 instead of midnight, and DST days started an hour off: Delhi showed another day's moonrise or moonset on 295 of 730 days, Sydney 190, New York 111. Now 0.
+  - Polar day and night (Tromsø, June and December) threw; sunrise and sunset are blank and the rest of the panchang is given.
+  - String coordinates ("28.6139") gave lagna "Unknown" and a fallback moonrise; they are read as numbers.
+  - Sunrise and sunset ran about 78 s late (192 s at worst). They are now computed from the Sun's upper limb with 34′ refraction and shown at the nearest minute: all 240 USNO events in `sunrise.check.js` fall in USNO's minute, and 234 print the same minute.
+  - `lib/sunriseSunset` read a date-only string ("2026-06-21") as UTC midnight, so west of Greenwich (London, the Americas) it gave the previous day's times.
+  - Reykjavik in June: the sunset after midnight came out as the previous evening's.
+  - Kalam, muhurta and Pradosh times were truncated to the minute; they are rounded now.
+  - `lib/varjyam` was removed: it was broken and nothing used it. Varjyam and Amrit Kalam come from the panchang.
+- **The daily panchang matches Drik Panchang** (owner's choice, 2026-12-22). `drik.check.js` compares 120 Drik day pages (8 cities, 2026-27): on those 120 days every name matches, and every time is Drik's minute or one minute off at a rounding edge, except Godhuli (below).
+  - Moonrise and moonset: when the Moon's centre reaches the horizon, without refraction, as Drik does. Karwa Chauth, Delhi 2026-10-29: 20:17.
+  - Ayanamsa: Drik's Lahiri, 24.29″ above the chart Lahiri, for the panchang only. Kundli, dasha and gochar are unchanged.
+  - Tithi, nakshatra, yoga, karana, Amrit Kalam and Varjyam times are printed the way Drik prints them: the minute of the instant 34 s earlier. Pradosh Vrat uses the same 34 s lead, since its day can turn on seconds (Lucknow, 9 Feb 2025).
+  - Brahma Muhurta is the 14th muhurta of the night before. Nishita is the 8th muhurta of the night after. There is no Abhijit on Wednesdays. Godhuli is half a night-muhurta from sunset; Drik starts it 0-4 minutes earlier by a rule not yet identified.
+  - Dur Muhurtam on Tuesday uses the real night length.
+  - Vedic Ritu follows the lunar month (Chaitra and Vaishakha are Vasanta). South of the equator it is shifted half a year, as Drik shows it; that is Drik's convention, not a classical rule.
+  - Dinamana, Ratrimana and Madhyahna come from the exact sunrise and sunset.
 
 ### 2.3.13 — 2026-12-21
 
@@ -1036,7 +1070,7 @@ Fixed:
 - Birth chart module introduced.
 
 ### 2.0.0 — 2026-03-21
-- Panchang v2 on Swiss Ephemeris (`calculateFullPanchang`, `calculateMonthlyPanchang`, core calculators). `calculateNakshatraV2` added; `calculateGulikaKalam` signature changed to `(date, sunrise, sunset, timezone)`.
+- Panchang v2 (`calculateFullPanchang`, `calculateMonthlyPanchang`, core calculators). `calculateNakshatraV2` added; `calculateGulikaKalam` signature changed to `(date, sunrise, sunset, timezone)`.
 
 ---
 
@@ -1049,13 +1083,13 @@ Fixed:
 
 ## License
 
-GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later) — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE), from 3.0.0.
 
-This package uses the [Swiss Ephemeris](https://www.astro.com/swisseph/) through the `swisseph` addon, which is copyleft licensed, so the package as a whole is AGPL. Versions up to 2.3.11 were labelled MIT by mistake; please use 2.3.13 or later.
+Versions 2.x are licensed AGPL-3.0-or-later. Versions up to 2.3.11 were labelled MIT by mistake.
 
 ## Acknowledgments
 
-- [Swiss Ephemeris](https://www.astro.com/swisseph/) via the `swisseph` addon — planetary positions, ayanamsa, house cusps
-- [SunCalc](https://github.com/mourner/suncalc) — sunrise/sunset and lunar rise/set
+- [astronomia](https://github.com/commenthol/astronomia) (MIT) — Sun, Moon and planet positions, nutation, sidereal time, parallax, ΔT
+- [SunCalc](https://github.com/mourner/suncalc) — sunrise/sunset
 - [Luxon](https://moment.github.io/luxon/) and [date-fns](https://date-fns.org/) — timezone arithmetic
 - Brihat Parashara Hora Shastra, Phaladeepika and Saravali for the classical rules

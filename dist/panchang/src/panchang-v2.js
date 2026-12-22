@@ -7,6 +7,9 @@ const yoga_1 = require("./core/yoga");
 const karana_1 = require("./core/karana");
 const rashi_1 = require("./core/rashi");
 const longitudes_1 = require("./calculations/longitudes");
+const moonrise_1 = require("./timings/moonrise");
+const sunrise_1 = require("./timings/sunrise");
+const clock_1 = require("./timings/clock");
 const constants_1 = require("./core/constants");
 const muhurat_1 = require("./timings/muhurat");
 const kalam_1 = require("./timings/kalam");
@@ -18,6 +21,14 @@ const MOON_PHASES = [
     'New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
     'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent',
 ];
+// A day (sunrise to sunset, ≤ ~20 h away from the poles) holds at most three karanas.
+const MAX_KARANAS_PER_DAY = 4;
+const MONTHS_PER_YEAR = 12;
+const MONTHS_PER_RITU = 2;
+/** Halvings of a sunrise-to-sunset span: 12 h / 2^20 is 0.04 s, so Drik's
+ *  minute rule (clock.ts), which cuts at whole minutes, never sees our error. */
+const TRANSITION_HALVINGS = 20;
+const MINUTE_MS = 60000;
 function getMoonPhaseName(tithiIndex) {
     // Derive phase from tithi number (more accurate than angular division)
     // Tithi 0 = Shukla Pratipad (just after new moon)
@@ -68,30 +79,26 @@ const SAMVATSARS = [
     'Pingala', 'Kalayukti', 'Siddharthi', 'Raudri', 'Durmathi',
     'Dundubhi', 'Rudhirodgari', 'Raktakshi', 'Krodhana', 'Akshaya',
 ];
-function calculateDurations(sunriseStr, sunsetStr) {
-    const [sh, sm] = sunriseStr.split(':').map(Number);
-    const [eh, em] = sunsetStr.split(':').map(Number);
-    const sunriseMin = sh * 60 + sm;
-    const sunsetMin = eh * 60 + em;
-    const dayMins = sunsetMin - sunriseMin;
-    const nightMins = 1440 - dayMins;
-    const midMins = sunriseMin + Math.floor(dayMins / 2);
-    const fmtDuration = (mins) => {
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return `${h}h ${String(m).padStart(2, '0')}m`;
+/**
+ * Day and night lengths and midday, from the exact sunrise, sunset and next
+ * sunrise, as Drik gives them: lengths to the whole minute below, Madhyahna at
+ * the nearest minute. (From the printed minutes they came out a minute off.)
+ */
+function calculateDurations({ sunrise, sunset, nextSunrise }, timezone) {
+    const fmtDuration = (ms) => {
+        const mins = Math.floor(ms / MINUTE_MS);
+        return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
     };
-    const fmtTime = (mins) => {
-        const h = mins % 1440;
-        const hh = Math.floor(h / 60);
-        const mm = h % 60;
-        return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-    };
+    const night = nextSunrise && !Number.isNaN(nextSunrise.getTime()) ? fmtDuration(nextSunrise.getTime() - sunset.getTime()) : '';
     return {
-        dinamana: fmtDuration(dayMins),
-        ratrimana: fmtDuration(nightMins),
-        madhyahna: fmtTime(midMins),
+        dinamana: fmtDuration(sunset.getTime() - sunrise.getTime()),
+        ratrimana: night,
+        madhyahna: formatTimeHHMM((0, clock_1.nearestMinute)(new Date((sunrise.getTime() + sunset.getTime()) / 2)), timezone),
     };
+}
+/** "HH:MM:SS" in the zone, for the kalam and muhurat arithmetic. */
+function formatTimeHHMMSS(date, timezone) {
+    return date ? luxon_1.DateTime.fromJSDate(date, { zone: timezone }).toFormat('HH:mm:ss') : '';
 }
 function formatTimeHHMM(date, timezone) {
     if (!date)
@@ -134,66 +141,48 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     const L_PAKSHA = isNe ? constants_1.PAKSHA_NE : constants_1.PAKSHA_HI;
     const L_AYANA = isNe ? constants_1.AYANA_NE : constants_1.AYANA_HI;
     const L_RITU = isNe ? constants_1.RITU_NE : constants_1.RITU_HI;
-    // Try to use Swiss Ephemeris, fall back to SunCalc-based calculations
+    // Sun, Moon and their rise and set from calculations/astro.ts; Drik's Lahiri
+    // for the daily panchang (see panchangAyanamsa).
     let sunLon = 0, moonLon = 0;
     let sunrise = null, sunset = null;
     let moonrise = null, moonset = null;
-    const ayanamsa = (0, longitudes_1.lahiriAyanamsa)(noonDate);
-    // Sunrise/sunset `days` after (or before) the requested one, as SunCalc gives
-    // them for that day, so neighbouring days computed on their own agree.
+    const ayanamsa = (0, longitudes_1.panchangAyanamsa)(noonDate);
+    // Sunrise/sunset `days` after (or before) the requested one, computed for that
+    // day's noon so neighbouring days computed on their own agree. Polar day or
+    // night has none: an Invalid Date, as callers below test for.
     const DAY_MS = 86400000;
-    const sunTimes = (days) => require('suncalc').getTimes(new Date(noonDate.getTime() + days * DAY_MS), latitude, longitude);
+    const site = { lat: latitude, lon: longitude, altitudeM: 0 };
+    const sunTimes = (days) => {
+        const s = (0, sunrise_1.sunRiseSet)(new Date(noonDate.getTime() + days * DAY_MS), site);
+        return { sunrise: s.sunrise ?? new Date(NaN), sunset: s.sunset ?? new Date(NaN) };
+    };
     const night = (days) => ({ sunset: sunTimes(days).sunset, sunrise: sunTimes(days + 1).sunrise });
     const elongation = (dt) => {
         const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
         return (0, constants_1.normalizeAngle)(l.moonLon - l.sunLon);
     };
-    // Get sunrise/sunset first
-    try {
-        const SunCalc = require('suncalc');
-        const times = SunCalc.getTimes(noonDate, latitude, longitude);
-        sunrise = times.sunrise;
-        sunset = times.sunset;
-        const moonTimes = SunCalc.getMoonTimes(noonDate, latitude, longitude);
-        moonrise = moonTimes.rise ?? null;
-        moonset = moonTimes.set ?? null;
-    }
-    catch {
-        // No SunCalc available
-    }
-    // ── Moonrise / moonset, properly ──────────────────────────────────────────
-    // SunCalc's answer above is kept ONLY as a fallback. It is geocentric, and
-    // measured against twenty published Karwa Chauth tables it runs a flat 17
-    // minutes early — see timings/moonrise.ts for the measurements and the cause.
-    // The moon is the one body where parallax near the horizon is worth a degree,
-    // so it gets the topocentric treatment.
+    // Polar day or night: an Invalid Date, which must read as "none".
+    const times = sunTimes(0);
+    sunrise = Number.isNaN(times.sunrise.getTime()) ? null : times.sunrise;
+    sunset = Number.isNaN(times.sunset.getTime()) ? null : times.sunset;
+    // ── Moonrise / moonset, topocentric ───────────────────────────────────────
+    // Not SunCalc: it is geocentric, and against twenty published Karwa Chauth
+    // tables it ran a flat 17 minutes early — see timings/moonrise.ts.
     //
     // The sweep starts at LOCAL midnight of the requested day, not at the
     // machine's midnight, which is what SunCalc.getMoonTimes silently used — that
     // returns a different day's moon for anyone viewing a place they are not in.
-    try {
-        const { moonRiseSet } = require('./timings/moonrise');
-        // Local midnight = local noon minus twelve hours, in the TARGET zone.
-        const localNoonParts = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone, hour: 'numeric', hour12: false,
-        }).format(noonDate);
-        const offsetHours = 12 - Number(localNoonParts); // machine noon vs local hour
-        const localMidnight = new Date(noonDate.getTime() - (12 - offsetHours) * 3600000);
-        const ev = moonRiseSet(localMidnight, latitude, longitude, 0);
-        // One event found means the sweep ran, so a null beside it is a day with no
-        // moonrise (or moonset), not a failure: keeping SunCalc's value there showed
-        // the machine's day, e.g. Lucknow's 2 Dec 00:23 rise on 1 Dec on a UTC server.
-        // Both null is how moonRiseSet says "no swisseph", so SunCalc stays.
-        // ponytail: that SunCalc fallback still sweeps the machine's day; give it the
-        // place's midnight if a platform without swisseph topo ever ships.
-        if (ev.rise || ev.set) {
-            moonrise = ev.rise;
-            moonset = ev.set;
-        }
-    }
-    catch {
-        // Keep the SunCalc values rather than showing nothing.
-    }
+    // A null is a day with no moonrise (or moonset), which happens once or twice
+    // a lunar month.
+    // The place's own midnight to midnight: "noon minus the hour" kept the
+    // minutes of a solar-noon Date (a day starting 00:21) and was an hour off on
+    // DST days, which then run 23 or 25 hours.
+    const localDay = luxon_1.DateTime.fromJSDate(noonDate, { zone: timezone }).startOf('day');
+    const localMidnight = localDay.toJSDate();
+    const dayHours = localDay.plus({ days: 1 }).diff(localDay, 'hours').hours;
+    const moonEvents = (0, moonrise_1.moonRiseSet)(localMidnight, { lat: latitude, lon: longitude, altitudeM: 0 }, dayHours);
+    moonrise = moonEvents.rise;
+    moonset = moonEvents.set;
     // Compute longitudes at SUNRISE (Drik Panchang convention: prevailing tithi at sunrise)
     const sunriseDate = sunrise ?? noonDate;
     const lons = (0, longitudes_1.computeLongitudes)(sunriseDate, ayanamsa);
@@ -208,13 +197,12 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     // ── Transition detection with binary search for exact time ──────────────
     // Check sunrise vs sunset. If tithi/nakshatra/yoga/karana changed,
     // binary-search for the exact transition moment.
-    function findTransitionTime(startDate, endDate, getValueFn, startValue, maxIterations = 14) {
+    function findTransitionTime(startDate, endDate, getValueFn, startValue, maxIterations = TRANSITION_HALVINGS) {
         let lo = startDate.getTime();
         let hi = endDate.getTime();
         for (let i = 0; i < maxIterations; i++) {
             const mid = Math.floor((lo + hi) / 2);
             const midDate = new Date(mid);
-            const lons = (0, longitudes_1.computeLongitudes)(midDate, ayanamsa);
             const val = getValueFn(midDate);
             if (val === startValue) {
                 lo = mid;
@@ -243,13 +231,13 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     let tithi2 = null;
     let nakshatra2 = null;
     let yoga2 = null;
-    let karana2 = null;
     let tithiTransitionTime = '';
     let nakshatraTransitionTime = '';
     let yogaTransitionTime = '';
-    let karanaTransitionTime = '';
+    // Every karana change from sunrise to sunset, in order.
+    const karanaChanges = [];
     if (sunset) {
-        try {
+        {
             const sunsetLons = (0, longitudes_1.computeLongitudes)(sunset, ayanamsa);
             const tithiAtSunset = (0, tithi_1.calculateTithi)(sunsetLons.sunLon, sunsetLons.moonLon);
             const nakshatraAtSunset = (0, nakshatra_1.calculateNakshatra)(sunsetLons.moonLon);
@@ -262,7 +250,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
                     const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, tithi_1.calculateTithi)(l.sunLon, l.moonLon).number;
                 }, tithi.number);
-                tithiTransitionTime = formatTransitionTime(transTime, timezone);
+                tithiTransitionTime = formatTransitionTime((0, clock_1.uptoMinute)(transTime), timezone);
             }
             if (nakshatraAtSunset.number !== nakshatra.number) {
                 nakshatra2 = nakshatraAtSunset;
@@ -270,7 +258,7 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
                     const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, nakshatra_1.calculateNakshatra)(l.moonLon).number;
                 }, nakshatra.number);
-                nakshatraTransitionTime = formatTransitionTime(transTime, timezone);
+                nakshatraTransitionTime = formatTransitionTime((0, clock_1.uptoMinute)(transTime), timezone);
             }
             if (yogaAtSunset.number !== yoga.number) {
                 yoga2 = yogaAtSunset;
@@ -278,19 +266,20 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
                     const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
                     return (0, yoga_1.calculateYoga)(l.sunLon, l.moonLon).number;
                 }, yoga.number);
-                yogaTransitionTime = formatTransitionTime(transTime, timezone);
+                yogaTransitionTime = formatTransitionTime((0, clock_1.uptoMinute)(transTime), timezone);
             }
-            if (karanaAtSunset.number !== karana.number) {
-                karana2 = karanaAtSunset;
-                const transTime = findTransitionTime(sunriseDate, sunset, (dt) => {
-                    const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa);
-                    return (0, karana_1.calculateKarana)(l.sunLon, l.moonLon).number;
-                }, karana.number);
-                karanaTransitionTime = formatTransitionTime(transTime, timezone);
+            // A karana (10-13 h) can be shorter than the day, so walk change to
+            // change: listing only sunrise's and sunset's dropped the middle one,
+            // often Vishti (Delhi: 55 days in 730).
+            const karanaAt = (dt) => { const l = (0, longitudes_1.computeLongitudes)(dt, ayanamsa); return (0, karana_1.calculateKarana)(l.sunLon, l.moonLon); };
+            let current = karana;
+            let cursor = sunriseDate;
+            for (let i = 0; current.number !== karanaAtSunset.number && i < MAX_KARANAS_PER_DAY; i++) {
+                const at = findTransitionTime(cursor, sunset, (dt) => karanaAt(dt).number, current.number);
+                current = karanaAt(at);
+                karanaChanges.push({ karana: current.number === karanaAtSunset.number ? karanaAtSunset : current, at });
+                cursor = at;
             }
-        }
-        catch {
-            // Transition detection failed, skip
         }
     }
     // Sun Nakshatra
@@ -298,18 +287,6 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     // Ayana: Uttarayana from Makara Sankranti (Sun enters Capricorn, ~270°) to Sun at ~90° (end of Gemini)
     // Sidereal: 270°→360°→0°→90° = Uttarayana; 90°→270° = Dakshinayana
     const ayana = (sunLon >= 270 || sunLon < 90) ? 'Uttarayana' : 'Dakshinayana';
-    // Ritu (season) based on Sun's sidereal sign
-    // Ritu mapping (North Indian): Pisces-Aries=Vasanta, Taurus-Gemini=Grishma, etc.
-    // Shift by -1 from sign number: sign 12(Pisces)→0, sign 1(Aries)→0, sign 2→1, etc.
-    const rituSignMap = {
-        12: 0, 1: 0,
-        2: 1, 3: 1,
-        4: 2, 5: 2,
-        6: 3, 7: 3,
-        8: 4, 9: 4,
-        10: 5, 11: 5, // Shishira (Capricorn, Aquarius)
-    };
-    const ritu = RITUS[rituSignMap[sunSign.number] ?? 0];
     // Solar month
     const solarMonth = SOLAR_MONTHS[sunSign.number - 1];
     // ── Vikram Samvat & Saka Samvat ─────────────────────────────────────────────
@@ -405,6 +382,13 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     const amantaIndex = (month ? month.sign : sunSign.number) - 1;
     const amantaName = L_MONTHS[amantaIndex];
     const hinduMonthAmanta = month?.adhik ? ADHIK(amantaName) : amantaName;
+    // Vedic Ritu by the Amanta month, two each from Chaitra (Vasanta), as Drik's
+    // "Vedic Ritu" (Ashadha, 30 Jul 2026: Grishma, with the Sun already in Karka);
+    // south of the equator Drik turns it half a year (Sydney in January: Grishma),
+    // Drik's convention rather than a classical rule.
+    // Pairing Sun signs instead matched Drik on 82 of 120 days.
+    const rituOfMonth = Math.floor(((amantaIndex + 1) % MONTHS_PER_YEAR) / MONTHS_PER_RITU);
+    const ritu = RITUS[(rituOfMonth + (latitude < 0 ? RITUS.length / 2 : 0)) % RITUS.length];
     const hinduMonth = month?.krishna && !month.adhik ? L_MONTHS[(amantaIndex + 1) % 12] : hinduMonthAmanta;
     const varaDate = new Date(varaDateStr + 'T12:00:00Z'); // Noon UTC — safe for any timezone
     const varaDay = varaDate.getUTCDay();
@@ -422,12 +406,27 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     }
     catch { }
     ;
-    const sunriseStr = formatTimeHHMM(sunrise, timezone);
-    const sunsetStr = formatTimeHHMM(sunset, timezone);
+    // Shown to the nearest minute, as Drik and the almanacs print it; the kalams
+    // and muhurats divide the exact day, to the second.
+    const sunriseStr = formatTimeHHMM((0, clock_1.nearestMinute)(sunrise), timezone);
+    const sunsetStr = formatTimeHHMM((0, clock_1.nearestMinute)(sunset), timezone);
+    const sunriseExact = formatTimeHHMMSS(sunrise, timezone);
+    const sunsetExact = formatTimeHHMMSS(sunset, timezone);
     // The caller's date string as given: noonDate is the machine's noon, which is
     // the day before in UTC on a phone east of UTC+12 (NZ), so the kalams took the
     // previous weekday while the vara said today.
     const dateStr = varaDateStr;
+    // The nights either side, for the night muhurtas; unknown (polar) is left to
+    // the tables' 24 h-minus-the-day.
+    const minutesBetween = (from, to) => {
+        const m = from && to ? (to.getTime() - from.getTime()) / MINUTE_MS : NaN;
+        return Number.isFinite(m) ? m : undefined;
+    };
+    const sunDay = {
+        sunrise: sunriseExact, sunset: sunsetExact, date: dateStr, lat: latitude, lon: longitude, tz: timezone,
+        nightBefore: minutesBetween(sunTimes(-1).sunset, sunrise),
+        nightAfter: minutesBetween(sunset, sunTimes(1).sunrise),
+    };
     // Pradosh Vrat: Trayodashi in the evening's Pradosh Kaal (timings/pradosh.ts).
     // Only an evening that starts in Dwadashi, Trayodashi or (after a Trayodashi
     // that touched no Kaal) Chaturdashi can qualify, so the neighbouring evenings
@@ -437,8 +436,12 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         if (![12, 13, 14].includes((tithi2 ?? tithi).number))
             return null;
         try {
-            const w = (0, pradosh_1.pradoshWindow)(elongation, [night(-1), night(0), night(1)]);
-            return w && { start: formatTimeHHMM(w.start, timezone), end: formatTimeHHMM(w.end, timezone) };
+            // Drik's Trayodashi starts and ends DRIK_UPTO_LEAD_MS early, and Pradosh
+            // can turn on seconds: Lucknow 9 Feb 2025 out-overlaps the 10th by 7 s
+            // on true instants, Drik keeps the 9th, and does with the lead.
+            const drikElongation = (dt) => elongation(new Date(dt.getTime() + clock_1.DRIK_UPTO_LEAD_MS));
+            const w = (0, pradosh_1.pradoshWindow)(drikElongation, [night(-1), night(0), night(1)]);
+            return w && { start: formatTimeHHMM((0, clock_1.nearestMinute)(w.start), timezone), end: formatTimeHHMM((0, clock_1.nearestMinute)(w.end), timezone) };
         }
         catch {
             return null; // no Pradosh row rather than no muhurats at all
@@ -449,13 +452,13 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
     let inauspiciousKalams = [];
     if (sunriseStr && sunsetStr) {
         try {
-            auspiciousMuhurats = (0, muhurat_1.calculateMuhurats)(sunriseStr, sunsetStr, dateStr, latitude, longitude, timezone, pradoshToday());
+            auspiciousMuhurats = (0, muhurat_1.calculateMuhurats)(sunDay, pradoshToday());
         }
         catch {
             // Timing calculation failed; return empty array
         }
         try {
-            inauspiciousKalams = (0, kalam_1.calculateKalams)(sunriseStr, sunsetStr, dateStr, latitude, longitude, timezone);
+            inauspiciousKalams = (0, kalam_1.calculateKalams)(sunDay);
         }
         catch {
             // Timing calculation failed; return empty array
@@ -467,8 +470,8 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
                 const wins = (0, nakshatraKalam_1.nakshatraWindows)((dt) => (0, longitudes_1.computeLongitudes)(dt, ayanamsa).moonLon, sunrise);
                 const row = (w) => ({
                     name: w.name,
-                    startTime: formatTimeHHMM(w.start, timezone),
-                    endTime: formatTimeHHMM(w.end, timezone),
+                    startTime: formatTimeHHMM((0, clock_1.uptoMinute)(w.start), timezone),
+                    endTime: formatTimeHHMM((0, clock_1.uptoMinute)(w.end), timezone),
                     description: w.name === 'Varjyam'
                         ? 'Nakshatra-based inauspicious window; avoid starting new work'
                         : 'Nakshatra-based nectar window; good for auspicious work',
@@ -483,7 +486,9 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
         }
     }
     // Dinamana / Ratrimana / Madhyahna
-    const durations = (sunriseStr && sunsetStr) ? calculateDurations(sunriseStr, sunsetStr) : { dinamana: '', ratrimana: '', madhyahna: '' };
+    const durations = sunrise && sunset
+        ? calculateDurations({ sunrise, sunset, nextSunrise: sunTimes(1).sunrise }, timezone)
+        : { dinamana: '', ratrimana: '', madhyahna: '' };
     // ── Localization helpers ──────────────────────────────────────────────────
     function locTithiName(name, idx) {
         if (!localized)
@@ -525,28 +530,38 @@ function calculateFullPanchang(date, latitude, longitude, timezone, lang = 'en')
             return name;
         return L_MOONPH[name] ?? name;
     }
+    // A limb's first start and last end are the day's own edges: the same minute
+    // the sunrise and sunset rows print (noon where the Sun neither rises nor sets).
+    const dayStartShown = formatTransitionTime((0, clock_1.nearestMinute)(sunrise) ?? noonDate, timezone);
+    const dayEndShown = formatTransitionTime((0, clock_1.nearestMinute)(sunset) ?? noonDate, timezone);
     return {
         date: dateStr,
         location: { lat: latitude, lon: longitude, timezone },
         sunrise: sunriseStr,
         sunset: sunsetStr,
-        moonrise: formatTimeHHMM(moonrise, timezone),
-        moonset: formatTimeHHMM(moonset, timezone),
+        // Nearest minute, as Drik prints them; moonriseAt keeps the instant.
+        moonrise: formatTimeHHMM((0, clock_1.nearestMinute)(moonrise), timezone),
+        moonset: formatTimeHHMM((0, clock_1.nearestMinute)(moonset), timezone),
+        moonriseAt: moonrise ? moonrise.toISOString() : '',
         tithi: [
-            { name: locTithiName(tithi.name, tithi.tithiIndex - 1), number: tithi.number, startTime: formatTransitionTime(sunrise ?? noonDate, timezone), endTime: tithiTransitionTime || formatTransitionTime(sunset ?? noonDate, timezone), progress: tithi.progress },
-            ...(tithi2 ? [{ name: locTithiName(tithi2.name, tithi2.tithiIndex - 1), number: tithi2.number, startTime: tithiTransitionTime, endTime: formatTransitionTime(sunset ?? noonDate, timezone), progress: tithi2.progress }] : []),
+            { name: locTithiName(tithi.name, tithi.tithiIndex - 1), number: tithi.number, startTime: dayStartShown, endTime: tithiTransitionTime || dayEndShown, progress: tithi.progress },
+            ...(tithi2 ? [{ name: locTithiName(tithi2.name, tithi2.tithiIndex - 1), number: tithi2.number, startTime: tithiTransitionTime, endTime: dayEndShown, progress: tithi2.progress }] : []),
         ],
         nakshatra: [
-            { ...locNakName(nakshatra), number: nakshatra.number, pada: nakshatra.pada, startTime: formatTransitionTime(sunrise ?? noonDate, timezone), endTime: nakshatraTransitionTime || formatTransitionTime(sunset ?? noonDate, timezone), progress: nakshatra.progress },
-            ...(nakshatra2 ? [{ ...locNakName(nakshatra2), number: nakshatra2.number, pada: nakshatra2.pada, startTime: nakshatraTransitionTime, endTime: formatTransitionTime(sunset ?? noonDate, timezone), progress: nakshatra2.progress }] : []),
+            { ...locNakName(nakshatra), number: nakshatra.number, pada: nakshatra.pada, startTime: dayStartShown, endTime: nakshatraTransitionTime || dayEndShown, progress: nakshatra.progress },
+            ...(nakshatra2 ? [{ ...locNakName(nakshatra2), number: nakshatra2.number, pada: nakshatra2.pada, startTime: nakshatraTransitionTime, endTime: dayEndShown, progress: nakshatra2.progress }] : []),
         ],
         yoga: [
-            { name: locYogaName(yoga.name, yoga.number), number: yoga.number, startTime: formatTransitionTime(sunrise ?? noonDate, timezone), endTime: yogaTransitionTime || formatTransitionTime(sunset ?? noonDate, timezone), progress: yoga.progress },
-            ...(yoga2 ? [{ name: locYogaName(yoga2.name, yoga2.number), number: yoga2.number, startTime: yogaTransitionTime, endTime: formatTransitionTime(sunset ?? noonDate, timezone), progress: yoga2.progress }] : []),
+            { name: locYogaName(yoga.name, yoga.number), number: yoga.number, startTime: dayStartShown, endTime: yogaTransitionTime || dayEndShown, progress: yoga.progress },
+            ...(yoga2 ? [{ name: locYogaName(yoga2.name, yoga2.number), number: yoga2.number, startTime: yogaTransitionTime, endTime: dayEndShown, progress: yoga2.progress }] : []),
         ],
         karana: [
-            { name: locKaranaName(karana.name), number: karana.number, startTime: formatTransitionTime(sunrise ?? noonDate, timezone), endTime: karanaTransitionTime || formatTransitionTime(sunset ?? noonDate, timezone), progress: karana.progress },
-            ...(karana2 ? [{ name: locKaranaName(karana2.name), number: karana2.number, startTime: karanaTransitionTime, endTime: formatTransitionTime(sunset ?? noonDate, timezone), progress: karana2.progress }] : []),
+            ...[{ karana, at: sunrise ?? noonDate }, ...karanaChanges].map((row, i, rows) => ({
+                name: locKaranaName(row.karana.name), number: row.karana.number,
+                startTime: i === 0 ? dayStartShown : formatTransitionTime((0, clock_1.uptoMinute)(row.at), timezone),
+                endTime: rows[i + 1] ? formatTransitionTime((0, clock_1.uptoMinute)(rows[i + 1].at), timezone) : dayEndShown,
+                progress: row.karana.progress,
+            })),
         ],
         vara,
         moonSign: locRashi(moonSign),
